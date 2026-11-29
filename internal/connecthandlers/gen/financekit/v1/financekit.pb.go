@@ -119,7 +119,6 @@ type GetStatusResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	KeyName       string                 `protobuf:"bytes,1,opt,name=key_name,json=keyName,proto3" json:"key_name,omitempty"`
 	ServerVersion string                 `protobuf:"bytes,2,opt,name=server_version,json=serverVersion,proto3" json:"server_version,omitempty"`
-	PushEnabled   bool                   `protobuf:"varint,3,opt,name=push_enabled,json=pushEnabled,proto3" json:"push_enabled,omitempty"` // server has APNs configured (phase 10)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -166,13 +165,6 @@ func (x *GetStatusResponse) GetServerVersion() string {
 		return x.ServerVersion
 	}
 	return ""
-}
-
-func (x *GetStatusResponse) GetPushEnabled() bool {
-	if x != nil {
-		return x.PushEnabled
-	}
-	return false
 }
 
 type LinkedAccount struct {
@@ -946,11 +938,10 @@ var File_financekit_v1_financekit_proto protoreflect.FileDescriptor
 const file_financekit_v1_financekit_proto_rawDesc = "" +
 	"\n" +
 	"\x1efinancekit/v1/financekit.proto\x12\rfinancekit.v1\x1a\x18account/v1/account.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x12\n" +
-	"\x10GetStatusRequest\"x\n" +
+	"\x10GetStatusRequest\"U\n" +
 	"\x11GetStatusResponse\x12\x19\n" +
 	"\bkey_name\x18\x01 \x01(\tR\akeyName\x12%\n" +
-	"\x0eserver_version\x18\x02 \x01(\tR\rserverVersion\x12!\n" +
-	"\fpush_enabled\x18\x03 \x01(\bR\vpushEnabled\"\xc2\x01\n" +
+	"\x0eserver_version\x18\x02 \x01(\tR\rserverVersion\"\xc2\x01\n" +
 	"\rLinkedAccount\x12-\n" +
 	"\aaccount\x18\x01 \x01(\v2\x13.account.v1.AccountR\aaccount\x124\n" +
 	"\x16financekit_account_ids\x18\x02 \x03(\tR\x14financekitAccountIds\x12$\n" +

@@ -24,7 +24,6 @@ message GetStatusRequest {}
 message GetStatusResponse {
   string key_name = 1;
   string server_version = 2;
-  bool push_enabled = 3; // server has APNs configured (phase 10)
 }
 
 message LinkedAccount {
