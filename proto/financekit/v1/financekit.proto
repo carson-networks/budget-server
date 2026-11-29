@@ -18,8 +18,6 @@ service FinanceKitService {
   rpc UnlinkAccount(UnlinkAccountRequest) returns (UnlinkAccountResponse);
   // One atomic, idempotent batch of changes for one account.
   rpc PushChanges(PushChangesRequest) returns (PushChangesResponse);
-  // Called at launch and whenever APNs rotates the token. Implemented in phase 10.
-  rpc RegisterPushToken(RegisterPushTokenRequest) returns (RegisterPushTokenResponse);
 }
 
 message GetStatusRequest {}
@@ -104,14 +102,3 @@ message PushChangesResponse {
   int32 deleted = 3;
   int32 unchanged = 4;
 }
-
-enum PushEnvironment {
-  PUSH_ENVIRONMENT_UNSPECIFIED = 0;
-  PUSH_ENVIRONMENT_SANDBOX = 1;
-  PUSH_ENVIRONMENT_PRODUCTION = 2;
-}
-message RegisterPushTokenRequest {
-  string token = 1; // hex device token; empty clears it
-  PushEnvironment environment = 2;
-}
-message RegisterPushTokenResponse {}

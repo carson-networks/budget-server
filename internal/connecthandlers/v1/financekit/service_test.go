@@ -67,14 +67,6 @@ func TestService_EveryRPCIsUnimplemented(t *testing.T) {
 				return err
 			},
 		},
-
-		{
-			name: "RegisterPushToken",
-			call: func() error {
-				_, err := client.RegisterPushToken(ctx, &financekit.RegisterPushTokenRequest{})
-				return err
-			},
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := test.call()

@@ -79,55 +79,6 @@ func (TransactionStatus) EnumDescriptor() ([]byte, []int) {
 	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{0}
 }
 
-type PushEnvironment int32
-
-const (
-	PushEnvironment_PUSH_ENVIRONMENT_UNSPECIFIED PushEnvironment = 0
-	PushEnvironment_PUSH_ENVIRONMENT_SANDBOX     PushEnvironment = 1
-	PushEnvironment_PUSH_ENVIRONMENT_PRODUCTION  PushEnvironment = 2
-)
-
-// Enum value maps for PushEnvironment.
-var (
-	PushEnvironment_name = map[int32]string{
-		0: "PUSH_ENVIRONMENT_UNSPECIFIED",
-		1: "PUSH_ENVIRONMENT_SANDBOX",
-		2: "PUSH_ENVIRONMENT_PRODUCTION",
-	}
-	PushEnvironment_value = map[string]int32{
-		"PUSH_ENVIRONMENT_UNSPECIFIED": 0,
-		"PUSH_ENVIRONMENT_SANDBOX":     1,
-		"PUSH_ENVIRONMENT_PRODUCTION":  2,
-	}
-)
-
-func (x PushEnvironment) Enum() *PushEnvironment {
-	p := new(PushEnvironment)
-	*p = x
-	return p
-}
-
-func (x PushEnvironment) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (PushEnvironment) Descriptor() protoreflect.EnumDescriptor {
-	return file_financekit_v1_financekit_proto_enumTypes[1].Descriptor()
-}
-
-func (PushEnvironment) Type() protoreflect.EnumType {
-	return &file_financekit_v1_financekit_proto_enumTypes[1]
-}
-
-func (x PushEnvironment) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use PushEnvironment.Descriptor instead.
-func (PushEnvironment) EnumDescriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{1}
-}
-
 type GetStatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -990,94 +941,6 @@ func (x *PushChangesResponse) GetUnchanged() int32 {
 	return 0
 }
 
-type RegisterPushTokenRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"` // hex device token; empty clears it
-	Environment   PushEnvironment        `protobuf:"varint,2,opt,name=environment,proto3,enum=financekit.v1.PushEnvironment" json:"environment,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RegisterPushTokenRequest) Reset() {
-	*x = RegisterPushTokenRequest{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[14]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterPushTokenRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterPushTokenRequest) ProtoMessage() {}
-
-func (x *RegisterPushTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[14]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterPushTokenRequest.ProtoReflect.Descriptor instead.
-func (*RegisterPushTokenRequest) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{14}
-}
-
-func (x *RegisterPushTokenRequest) GetToken() string {
-	if x != nil {
-		return x.Token
-	}
-	return ""
-}
-
-func (x *RegisterPushTokenRequest) GetEnvironment() PushEnvironment {
-	if x != nil {
-		return x.Environment
-	}
-	return PushEnvironment_PUSH_ENVIRONMENT_UNSPECIFIED
-}
-
-type RegisterPushTokenResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RegisterPushTokenResponse) Reset() {
-	*x = RegisterPushTokenResponse{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterPushTokenResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterPushTokenResponse) ProtoMessage() {}
-
-func (x *RegisterPushTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterPushTokenResponse.ProtoReflect.Descriptor instead.
-func (*RegisterPushTokenResponse) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{15}
-}
-
 var File_financekit_v1_financekit_proto protoreflect.FileDescriptor
 
 const file_financekit_v1_financekit_proto_rawDesc = "" +
@@ -1149,28 +1012,19 @@ const file_financekit_v1_financekit_proto_rawDesc = "" +
 	"\binserted\x18\x01 \x01(\x05R\binserted\x12\x18\n" +
 	"\aupdated\x18\x02 \x01(\x05R\aupdated\x12\x18\n" +
 	"\adeleted\x18\x03 \x01(\x05R\adeleted\x12\x1c\n" +
-	"\tunchanged\x18\x04 \x01(\x05R\tunchanged\"r\n" +
-	"\x18RegisterPushTokenRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\x12@\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1e.financekit.v1.PushEnvironmentR\venvironment\"\x1b\n" +
-	"\x19RegisterPushTokenResponse*\xba\x01\n" +
+	"\tunchanged\x18\x04 \x01(\x05R\tunchanged*\xba\x01\n" +
 	"\x11TransactionStatus\x12\"\n" +
 	"\x1eTRANSACTION_STATUS_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dTRANSACTION_STATUS_AUTHORIZED\x10\x01\x12\x1e\n" +
 	"\x1aTRANSACTION_STATUS_PENDING\x10\x02\x12\x1d\n" +
 	"\x19TRANSACTION_STATUS_BOOKED\x10\x03\x12\x1f\n" +
-	"\x1bTRANSACTION_STATUS_REJECTED\x10\x04*r\n" +
-	"\x0fPushEnvironment\x12 \n" +
-	"\x1cPUSH_ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x1c\n" +
-	"\x18PUSH_ENVIRONMENT_SANDBOX\x10\x01\x12\x1f\n" +
-	"\x1bPUSH_ENVIRONMENT_PRODUCTION\x10\x022\xac\x04\n" +
+	"\x1bTRANSACTION_STATUS_REJECTED\x10\x042\xc4\x03\n" +
 	"\x11FinanceKitService\x12N\n" +
 	"\tGetStatus\x12\x1f.financekit.v1.GetStatusRequest\x1a .financekit.v1.GetStatusResponse\x12W\n" +
 	"\fListAccounts\x12\".financekit.v1.ListAccountsRequest\x1a#.financekit.v1.ListAccountsResponse\x12T\n" +
 	"\vLinkAccount\x12!.financekit.v1.LinkAccountRequest\x1a\".financekit.v1.LinkAccountResponse\x12Z\n" +
 	"\rUnlinkAccount\x12#.financekit.v1.UnlinkAccountRequest\x1a$.financekit.v1.UnlinkAccountResponse\x12T\n" +
-	"\vPushChanges\x12!.financekit.v1.PushChangesRequest\x1a\".financekit.v1.PushChangesResponse\x12f\n" +
-	"\x11RegisterPushToken\x12'.financekit.v1.RegisterPushTokenRequest\x1a(.financekit.v1.RegisterPushTokenResponseB\xce\x01\n" +
+	"\vPushChanges\x12!.financekit.v1.PushChangesRequest\x1a\".financekit.v1.PushChangesResponseB\xce\x01\n" +
 	"\x11com.financekit.v1B\x0fFinancekitProtoP\x01ZSgithub.com/carson-networks/budget-server/internal/connecthandlers/gen/financekit/v1\xa2\x02\x03FXX\xaa\x02\rFinancekit.V1\xca\x02\rFinancekit\\V1\xe2\x02\x19Financekit\\V1\\GPBMetadata\xea\x02\x0eFinancekit::V1b\x06proto3"
 
 var (
@@ -1185,60 +1039,54 @@ func file_financekit_v1_financekit_proto_rawDescGZIP() []byte {
 	return file_financekit_v1_financekit_proto_rawDescData
 }
 
-var file_financekit_v1_financekit_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_financekit_v1_financekit_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_financekit_v1_financekit_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_financekit_v1_financekit_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_financekit_v1_financekit_proto_goTypes = []any{
-	(TransactionStatus)(0),            // 0: financekit.v1.TransactionStatus
-	(PushEnvironment)(0),              // 1: financekit.v1.PushEnvironment
-	(*GetStatusRequest)(nil),          // 2: financekit.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),         // 3: financekit.v1.GetStatusResponse
-	(*LinkedAccount)(nil),             // 4: financekit.v1.LinkedAccount
-	(*ListAccountsRequest)(nil),       // 5: financekit.v1.ListAccountsRequest
-	(*ListAccountsResponse)(nil),      // 6: financekit.v1.ListAccountsResponse
-	(*LinkAccountRequest)(nil),        // 7: financekit.v1.LinkAccountRequest
-	(*NewAccount)(nil),                // 8: financekit.v1.NewAccount
-	(*LinkAccountResponse)(nil),       // 9: financekit.v1.LinkAccountResponse
-	(*UnlinkAccountRequest)(nil),      // 10: financekit.v1.UnlinkAccountRequest
-	(*UnlinkAccountResponse)(nil),     // 11: financekit.v1.UnlinkAccountResponse
-	(*WalletTransaction)(nil),         // 12: financekit.v1.WalletTransaction
-	(*WalletBalance)(nil),             // 13: financekit.v1.WalletBalance
-	(*PushChangesRequest)(nil),        // 14: financekit.v1.PushChangesRequest
-	(*PushChangesResponse)(nil),       // 15: financekit.v1.PushChangesResponse
-	(*RegisterPushTokenRequest)(nil),  // 16: financekit.v1.RegisterPushTokenRequest
-	(*RegisterPushTokenResponse)(nil), // 17: financekit.v1.RegisterPushTokenResponse
-	(*v1.Account)(nil),                // 18: account.v1.Account
-	(v1.AccountType)(0),               // 19: account.v1.AccountType
-	(*timestamppb.Timestamp)(nil),     // 20: google.protobuf.Timestamp
+	(TransactionStatus)(0),        // 0: financekit.v1.TransactionStatus
+	(*GetStatusRequest)(nil),      // 1: financekit.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),     // 2: financekit.v1.GetStatusResponse
+	(*LinkedAccount)(nil),         // 3: financekit.v1.LinkedAccount
+	(*ListAccountsRequest)(nil),   // 4: financekit.v1.ListAccountsRequest
+	(*ListAccountsResponse)(nil),  // 5: financekit.v1.ListAccountsResponse
+	(*LinkAccountRequest)(nil),    // 6: financekit.v1.LinkAccountRequest
+	(*NewAccount)(nil),            // 7: financekit.v1.NewAccount
+	(*LinkAccountResponse)(nil),   // 8: financekit.v1.LinkAccountResponse
+	(*UnlinkAccountRequest)(nil),  // 9: financekit.v1.UnlinkAccountRequest
+	(*UnlinkAccountResponse)(nil), // 10: financekit.v1.UnlinkAccountResponse
+	(*WalletTransaction)(nil),     // 11: financekit.v1.WalletTransaction
+	(*WalletBalance)(nil),         // 12: financekit.v1.WalletBalance
+	(*PushChangesRequest)(nil),    // 13: financekit.v1.PushChangesRequest
+	(*PushChangesResponse)(nil),   // 14: financekit.v1.PushChangesResponse
+	(*v1.Account)(nil),            // 15: account.v1.Account
+	(v1.AccountType)(0),           // 16: account.v1.AccountType
+	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
 }
 var file_financekit_v1_financekit_proto_depIdxs = []int32{
-	18, // 0: financekit.v1.LinkedAccount.account:type_name -> account.v1.Account
-	4,  // 1: financekit.v1.ListAccountsResponse.accounts:type_name -> financekit.v1.LinkedAccount
-	8,  // 2: financekit.v1.LinkAccountRequest.new_account:type_name -> financekit.v1.NewAccount
-	19, // 3: financekit.v1.NewAccount.type:type_name -> account.v1.AccountType
-	20, // 4: financekit.v1.WalletTransaction.transaction_date:type_name -> google.protobuf.Timestamp
-	20, // 5: financekit.v1.WalletTransaction.posted_date:type_name -> google.protobuf.Timestamp
+	15, // 0: financekit.v1.LinkedAccount.account:type_name -> account.v1.Account
+	3,  // 1: financekit.v1.ListAccountsResponse.accounts:type_name -> financekit.v1.LinkedAccount
+	7,  // 2: financekit.v1.LinkAccountRequest.new_account:type_name -> financekit.v1.NewAccount
+	16, // 3: financekit.v1.NewAccount.type:type_name -> account.v1.AccountType
+	17, // 4: financekit.v1.WalletTransaction.transaction_date:type_name -> google.protobuf.Timestamp
+	17, // 5: financekit.v1.WalletTransaction.posted_date:type_name -> google.protobuf.Timestamp
 	0,  // 6: financekit.v1.WalletTransaction.status:type_name -> financekit.v1.TransactionStatus
-	20, // 7: financekit.v1.WalletBalance.as_of:type_name -> google.protobuf.Timestamp
-	12, // 8: financekit.v1.PushChangesRequest.upserted_transactions:type_name -> financekit.v1.WalletTransaction
-	13, // 9: financekit.v1.PushChangesRequest.balance:type_name -> financekit.v1.WalletBalance
-	1,  // 10: financekit.v1.RegisterPushTokenRequest.environment:type_name -> financekit.v1.PushEnvironment
-	2,  // 11: financekit.v1.FinanceKitService.GetStatus:input_type -> financekit.v1.GetStatusRequest
-	5,  // 12: financekit.v1.FinanceKitService.ListAccounts:input_type -> financekit.v1.ListAccountsRequest
-	7,  // 13: financekit.v1.FinanceKitService.LinkAccount:input_type -> financekit.v1.LinkAccountRequest
-	10, // 14: financekit.v1.FinanceKitService.UnlinkAccount:input_type -> financekit.v1.UnlinkAccountRequest
-	14, // 15: financekit.v1.FinanceKitService.PushChanges:input_type -> financekit.v1.PushChangesRequest
-	16, // 16: financekit.v1.FinanceKitService.RegisterPushToken:input_type -> financekit.v1.RegisterPushTokenRequest
-	3,  // 17: financekit.v1.FinanceKitService.GetStatus:output_type -> financekit.v1.GetStatusResponse
-	6,  // 18: financekit.v1.FinanceKitService.ListAccounts:output_type -> financekit.v1.ListAccountsResponse
-	9,  // 19: financekit.v1.FinanceKitService.LinkAccount:output_type -> financekit.v1.LinkAccountResponse
-	11, // 20: financekit.v1.FinanceKitService.UnlinkAccount:output_type -> financekit.v1.UnlinkAccountResponse
-	15, // 21: financekit.v1.FinanceKitService.PushChanges:output_type -> financekit.v1.PushChangesResponse
-	17, // 22: financekit.v1.FinanceKitService.RegisterPushToken:output_type -> financekit.v1.RegisterPushTokenResponse
-	17, // [17:23] is the sub-list for method output_type
-	11, // [11:17] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	17, // 7: financekit.v1.WalletBalance.as_of:type_name -> google.protobuf.Timestamp
+	11, // 8: financekit.v1.PushChangesRequest.upserted_transactions:type_name -> financekit.v1.WalletTransaction
+	12, // 9: financekit.v1.PushChangesRequest.balance:type_name -> financekit.v1.WalletBalance
+	1,  // 10: financekit.v1.FinanceKitService.GetStatus:input_type -> financekit.v1.GetStatusRequest
+	4,  // 11: financekit.v1.FinanceKitService.ListAccounts:input_type -> financekit.v1.ListAccountsRequest
+	6,  // 12: financekit.v1.FinanceKitService.LinkAccount:input_type -> financekit.v1.LinkAccountRequest
+	9,  // 13: financekit.v1.FinanceKitService.UnlinkAccount:input_type -> financekit.v1.UnlinkAccountRequest
+	13, // 14: financekit.v1.FinanceKitService.PushChanges:input_type -> financekit.v1.PushChangesRequest
+	2,  // 15: financekit.v1.FinanceKitService.GetStatus:output_type -> financekit.v1.GetStatusResponse
+	5,  // 16: financekit.v1.FinanceKitService.ListAccounts:output_type -> financekit.v1.ListAccountsResponse
+	8,  // 17: financekit.v1.FinanceKitService.LinkAccount:output_type -> financekit.v1.LinkAccountResponse
+	10, // 18: financekit.v1.FinanceKitService.UnlinkAccount:output_type -> financekit.v1.UnlinkAccountResponse
+	14, // 19: financekit.v1.FinanceKitService.PushChanges:output_type -> financekit.v1.PushChangesResponse
+	15, // [15:20] is the sub-list for method output_type
+	10, // [10:15] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_financekit_v1_financekit_proto_init() }
@@ -1257,8 +1105,8 @@ func file_financekit_v1_financekit_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_financekit_v1_financekit_proto_rawDesc), len(file_financekit_v1_financekit_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   16,
+			NumEnums:      1,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
