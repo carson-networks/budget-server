@@ -54,9 +54,10 @@ type AccountsQuery = *psql.ViewQuery[*Account, AccountSlice]
 
 // accountR is where relationships are stored.
 type accountR struct {
-	PlaidAccountLinks PlaidAccountLinkSlice // plaid_account_links.plaid_account_links_account_id_fkey
-	Sync              *Sync                 // syncs.syncs_account_id_fkey
-	Transactions      TransactionSlice      // transactions.fk_transactions_account_id
+	FinancekitAccountLinks FinancekitAccountLinkSlice // financekit_account_links.financekit_account_links_account_id_fkey
+	PlaidAccountLinks      PlaidAccountLinkSlice      // plaid_account_links.plaid_account_links_account_id_fkey
+	Sync                   *Sync                      // syncs.syncs_account_id_fkey
+	Transactions           TransactionSlice           // transactions.fk_transactions_account_id
 	// Loaded reports whether each relationship has been loaded.
 	// A relationship's bool is set by Load*, Preload, ThenLoad, factory builds,
 	// and to-one Attach/Insert operations. To-many Attach/Insert operations leave it unchanged.
@@ -65,9 +66,10 @@ type accountR struct {
 
 // accountRLoaded tracks which relationships on Account have been loaded.
 type accountRLoaded struct {
-	PlaidAccountLinks bool // plaid_account_links.plaid_account_links_account_id_fkey
-	Sync              bool // syncs.syncs_account_id_fkey
-	Transactions      bool // transactions.fk_transactions_account_id
+	FinancekitAccountLinks bool // financekit_account_links.financekit_account_links_account_id_fkey
+	PlaidAccountLinks      bool // plaid_account_links.plaid_account_links_account_id_fkey
+	Sync                   bool // syncs.syncs_account_id_fkey
+	Transactions           bool // transactions.fk_transactions_account_id
 }
 
 func buildAccountColumns(tableName string) accountColumns {
@@ -608,6 +610,29 @@ func (o AccountSlice) ReloadAll(ctx context.Context, exec bob.Executor) error {
 	return nil
 }
 
+// FinancekitAccountLinks starts a query for related objects on financekit_account_links
+func (o *Account) FinancekitAccountLinks(mods ...bob.Mod[*dialect.SelectQuery]) FinancekitAccountLinksQuery {
+	return FinancekitAccountLinks.Query(append(mods,
+		sm.Where(FinancekitAccountLinks.Columns.AccountID.EQ(psql.Arg(o.ID))),
+	)...)
+}
+
+func (os AccountSlice) FinancekitAccountLinks(mods ...bob.Mod[*dialect.SelectQuery]) FinancekitAccountLinksQuery {
+	pkID := make(pgtypes.Array[uuid.UUID], 0, len(os))
+
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+		pkID = append(pkID, o.ID)
+	}
+	PKArgExpr := psql.Any(psql.Cast(psql.Arg(pkID), "uuid[]"))
+
+	return FinancekitAccountLinks.Query(append(mods,
+		sm.Where(FinancekitAccountLinks.Columns.AccountID.EQ(PKArgExpr)),
+	)...)
+}
+
 // PlaidAccountLinks starts a query for related objects on plaid_account_links
 func (o *Account) PlaidAccountLinks(mods ...bob.Mod[*dialect.SelectQuery]) PlaidAccountLinksQuery {
 	return PlaidAccountLinks.Query(append(mods,
@@ -675,6 +700,76 @@ func (os AccountSlice) Transactions(mods ...bob.Mod[*dialect.SelectQuery]) Trans
 	return Transactions.Query(append(mods,
 		sm.Where(Transactions.Columns.AccountID.EQ(PKArgExpr)),
 	)...)
+}
+
+func insertAccountFinancekitAccountLinks0(ctx context.Context, exec bob.Executor, financekitAccountLinks1 []*FinancekitAccountLinkSetter, account0 *Account) (FinancekitAccountLinkSlice, error) {
+	for i := range financekitAccountLinks1 {
+		financekitAccountLinks1[i].AccountID = omit.From(account0.ID)
+	}
+
+	ret, err := FinancekitAccountLinks.Insert(bob.ToMods(financekitAccountLinks1...)).All(ctx, exec)
+	if err != nil {
+		return ret, fmt.Errorf("insertAccountFinancekitAccountLinks0: %w", err)
+	}
+
+	return ret, nil
+}
+
+func attachAccountFinancekitAccountLinks0(ctx context.Context, exec bob.Executor, count int, financekitAccountLinks1 FinancekitAccountLinkSlice, account0 *Account) (FinancekitAccountLinkSlice, error) {
+	setter := &FinancekitAccountLinkSetter{
+		AccountID: omit.From(account0.ID),
+	}
+
+	err := financekitAccountLinks1.UpdateAll(ctx, exec, *setter)
+	if err != nil {
+		return nil, fmt.Errorf("attachAccountFinancekitAccountLinks0: %w", err)
+	}
+
+	return financekitAccountLinks1, nil
+}
+
+func (account0 *Account) InsertFinancekitAccountLinks(ctx context.Context, exec bob.Executor, related ...*FinancekitAccountLinkSetter) error {
+	if len(related) == 0 {
+		return nil
+	}
+
+	var err error
+
+	financekitAccountLinks1, err := insertAccountFinancekitAccountLinks0(ctx, exec, related, account0)
+	if err != nil {
+		return err
+	}
+
+	account0.R.FinancekitAccountLinks = append(account0.R.FinancekitAccountLinks, financekitAccountLinks1...)
+
+	for _, rel := range financekitAccountLinks1 {
+		rel.R.Account = account0
+		rel.R.Loaded.Account = true
+	}
+	return nil
+}
+
+func (account0 *Account) AttachFinancekitAccountLinks(ctx context.Context, exec bob.Executor, related ...*FinancekitAccountLink) error {
+	if len(related) == 0 {
+		return nil
+	}
+
+	var err error
+	financekitAccountLinks1 := FinancekitAccountLinkSlice(related)
+
+	_, err = attachAccountFinancekitAccountLinks0(ctx, exec, len(related), financekitAccountLinks1, account0)
+	if err != nil {
+		return err
+	}
+
+	account0.R.FinancekitAccountLinks = append(account0.R.FinancekitAccountLinks, financekitAccountLinks1...)
+
+	for _, rel := range related {
+		rel.R.Account = account0
+		rel.R.Loaded.Account = true
+	}
+
+	return nil
 }
 
 func insertAccountPlaidAccountLinks0(ctx context.Context, exec bob.Executor, plaidAccountLinks1 []*PlaidAccountLinkSetter, account0 *Account) (PlaidAccountLinkSlice, error) {
@@ -912,6 +1007,20 @@ type accountWhereR[Q psql.Filterable] struct {
 	cols accountColumns
 }
 
+// HasFinancekitAccountLinks filters parents that have a matching FinancekitAccountLinks using a
+// correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
+// multiply parent rows, so no DISTINCT is needed. The optional filters are
+// applied to the subquery (i.e. to FinancekitAccountLinks).
+func (w accountWhereR[Q]) HasFinancekitAccountLinks(filters ...bob.Mod[*dialect.SelectQuery]) mods.Where[Q] {
+	q := psql.Select(
+		sm.Columns(psql.Raw("1")),
+		sm.From(FinancekitAccountLinks.NameExpr()),
+		sm.Where(FinancekitAccountLinks.Columns.AccountID.EQ(w.cols.ID)),
+	)
+	q.Apply(filters...)
+	return mods.Where[Q]{E: psql.Exists(q)}
+}
+
 // HasPlaidAccountLinks filters parents that have a matching PlaidAccountLinks using a
 // correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
 // multiply parent rows, so no DISTINCT is needed. The optional filters are
@@ -1065,6 +1174,22 @@ func (o *Account) Preload(name string, retrieved any) error {
 	}
 
 	switch name {
+	case "FinancekitAccountLinks":
+		rels, ok := retrieved.(FinancekitAccountLinkSlice)
+		if !ok {
+			return fmt.Errorf("account cannot load %T as %q", retrieved, name)
+		}
+
+		o.R.FinancekitAccountLinks = rels
+		o.R.Loaded.FinancekitAccountLinks = true
+
+		for _, rel := range rels {
+			if rel != nil {
+				rel.R.Account = o
+				rel.R.Loaded.Account = true
+			}
+		}
+		return nil
 	case "PlaidAccountLinks":
 		rels, ok := retrieved.(PlaidAccountLinkSlice)
 		if !ok {
@@ -1139,12 +1264,16 @@ func buildAccountPreloader() accountPreloader {
 }
 
 type accountThenLoader[Q orm.Loadable] struct {
-	PlaidAccountLinks func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
-	Sync              func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
-	Transactions      func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	FinancekitAccountLinks func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	PlaidAccountLinks      func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	Sync                   func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	Transactions           func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 }
 
 func buildAccountThenLoader[Q orm.Loadable]() accountThenLoader[Q] {
+	type FinancekitAccountLinksLoadInterface interface {
+		LoadFinancekitAccountLinks(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
+	}
 	type PlaidAccountLinksLoadInterface interface {
 		LoadPlaidAccountLinks(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
 	}
@@ -1156,6 +1285,12 @@ func buildAccountThenLoader[Q orm.Loadable]() accountThenLoader[Q] {
 	}
 
 	return accountThenLoader[Q]{
+		FinancekitAccountLinks: thenLoadBuilder[Q](
+			"FinancekitAccountLinks",
+			func(ctx context.Context, exec bob.Executor, retrieved FinancekitAccountLinksLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
+				return retrieved.LoadFinancekitAccountLinks(ctx, exec, mods...)
+			},
+		),
 		PlaidAccountLinks: thenLoadBuilder[Q](
 			"PlaidAccountLinks",
 			func(ctx context.Context, exec bob.Executor, retrieved PlaidAccountLinksLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
@@ -1175,6 +1310,80 @@ func buildAccountThenLoader[Q orm.Loadable]() accountThenLoader[Q] {
 			},
 		),
 	}
+}
+
+// LoadFinancekitAccountLinks loads the account's FinancekitAccountLinks into the .R struct
+func (o *Account) LoadFinancekitAccountLinks(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if o == nil {
+		return nil
+	}
+
+	// Reset the relationship
+	o.R.FinancekitAccountLinks = nil
+	o.R.Loaded.FinancekitAccountLinks = false
+
+	related, err := o.FinancekitAccountLinks(mods...).All(ctx, exec)
+	if err != nil {
+		return err
+	}
+
+	for _, rel := range related {
+		rel.R.Account = o
+		rel.R.Loaded.Account = true
+	}
+
+	o.R.FinancekitAccountLinks = related
+	o.R.Loaded.FinancekitAccountLinks = true
+	return nil
+}
+
+// LoadFinancekitAccountLinks loads the account's FinancekitAccountLinks into the .R struct
+func (os AccountSlice) LoadFinancekitAccountLinks(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if len(os) == 0 {
+		return nil
+	}
+
+	financekitAccountLinks, err := os.FinancekitAccountLinks(mods...).All(ctx, exec)
+	if err != nil {
+		return err
+	}
+
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+
+		o.R.FinancekitAccountLinks = nil
+		o.R.Loaded.FinancekitAccountLinks = true
+	}
+	// O(N+M) stitch via a map keyed by the join column (key -> []parent; was O(N*M)).
+	accountByKey := make(map[uuid.UUID][]*Account, len(os))
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+
+		accountByKey[o.ID] = append(accountByKey[o.ID], o)
+	}
+
+	for _, rel := range financekitAccountLinks {
+
+		owners, ok := accountByKey[rel.AccountID]
+		if !ok {
+			continue
+		}
+
+		for _, o := range owners {
+
+			rel.R.Account = o
+			rel.R.Loaded.Account = true
+
+			o.R.FinancekitAccountLinks = append(o.R.FinancekitAccountLinks, rel)
+
+		}
+	}
+
+	return nil
 }
 
 // LoadPlaidAccountLinks loads the account's PlaidAccountLinks into the .R struct
@@ -1404,8 +1613,9 @@ func (os AccountSlice) LoadTransactions(ctx context.Context, exec bob.Executor, 
 
 // accountC is where relationship counts are stored.
 type accountC struct {
-	PlaidAccountLinks *int64
-	Transactions      *int64
+	FinancekitAccountLinks *int64
+	PlaidAccountLinks      *int64
+	Transactions           *int64
 }
 
 // PreloadCount sets a count in the C struct by name
@@ -1415,6 +1625,8 @@ func (o *Account) PreloadCount(name string, count int64) error {
 	}
 
 	switch name {
+	case "FinancekitAccountLinks":
+		o.C.FinancekitAccountLinks = &count
 	case "PlaidAccountLinks":
 		o.C.PlaidAccountLinks = &count
 	case "Transactions":
@@ -1424,12 +1636,30 @@ func (o *Account) PreloadCount(name string, count int64) error {
 }
 
 type accountCountPreloader struct {
-	PlaidAccountLinks func(...bob.Mod[*dialect.SelectQuery]) psql.Preloader
-	Transactions      func(...bob.Mod[*dialect.SelectQuery]) psql.Preloader
+	FinancekitAccountLinks func(...bob.Mod[*dialect.SelectQuery]) psql.Preloader
+	PlaidAccountLinks      func(...bob.Mod[*dialect.SelectQuery]) psql.Preloader
+	Transactions           func(...bob.Mod[*dialect.SelectQuery]) psql.Preloader
 }
 
 func buildAccountCountPreloader() accountCountPreloader {
 	return accountCountPreloader{
+		FinancekitAccountLinks: func(mods ...bob.Mod[*dialect.SelectQuery]) psql.Preloader {
+			return countPreloader[*Account]("FinancekitAccountLinks", func(parent string) bob.Expression {
+				// Build a correlated subquery: (SELECT COUNT(*) FROM related WHERE fk = parent.pk)
+				if parent == "" {
+					parent = Accounts.Alias()
+				}
+
+				subqueryMods := []bob.Mod[*dialect.SelectQuery]{
+					sm.Columns(psql.Raw("count(*)")),
+
+					sm.From(FinancekitAccountLinks.NameAsExpr()),
+					sm.Where(psql.Quote(FinancekitAccountLinks.Alias(), "account_id").EQ(psql.Quote(parent, "id"))),
+				}
+				subqueryMods = append(subqueryMods, mods...)
+				return psql.Group(psql.Select(subqueryMods...).Expression)
+			})
+		},
 		PlaidAccountLinks: func(mods ...bob.Mod[*dialect.SelectQuery]) psql.Preloader {
 			return countPreloader[*Account]("PlaidAccountLinks", func(parent string) bob.Expression {
 				// Build a correlated subquery: (SELECT COUNT(*) FROM related WHERE fk = parent.pk)
@@ -1468,11 +1698,15 @@ func buildAccountCountPreloader() accountCountPreloader {
 }
 
 type accountCountThenLoader[Q orm.Loadable] struct {
-	PlaidAccountLinks func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
-	Transactions      func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	FinancekitAccountLinks func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	PlaidAccountLinks      func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	Transactions           func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 }
 
 func buildAccountCountThenLoader[Q orm.Loadable]() accountCountThenLoader[Q] {
+	type FinancekitAccountLinksCountInterface interface {
+		LoadCountFinancekitAccountLinks(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
+	}
 	type PlaidAccountLinksCountInterface interface {
 		LoadCountPlaidAccountLinks(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
 	}
@@ -1481,6 +1715,12 @@ func buildAccountCountThenLoader[Q orm.Loadable]() accountCountThenLoader[Q] {
 	}
 
 	return accountCountThenLoader[Q]{
+		FinancekitAccountLinks: countThenLoadBuilder[Q](
+			"FinancekitAccountLinks",
+			func(ctx context.Context, exec bob.Executor, retrieved FinancekitAccountLinksCountInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
+				return retrieved.LoadCountFinancekitAccountLinks(ctx, exec, mods...)
+			},
+		),
 		PlaidAccountLinks: countThenLoadBuilder[Q](
 			"PlaidAccountLinks",
 			func(ctx context.Context, exec bob.Executor, retrieved PlaidAccountLinksCountInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
@@ -1494,6 +1734,85 @@ func buildAccountCountThenLoader[Q orm.Loadable]() accountCountThenLoader[Q] {
 			},
 		),
 	}
+}
+
+// LoadCountFinancekitAccountLinks loads the count of FinancekitAccountLinks into the C struct
+func (o *Account) LoadCountFinancekitAccountLinks(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if o == nil {
+		return nil
+	}
+
+	count, err := o.FinancekitAccountLinks(mods...).Count(ctx, exec)
+	if err != nil {
+		return err
+	}
+
+	o.C.FinancekitAccountLinks = &count
+	return nil
+}
+
+// LoadCountFinancekitAccountLinks loads the count of FinancekitAccountLinks for a slice in a single batch query
+func (os AccountSlice) LoadCountFinancekitAccountLinks(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if len(os) == 0 {
+		return nil
+	}
+
+	// Build the IN arg expression from parent PKs
+
+	pkID := make(pgtypes.Array[uuid.UUID], 0, len(os))
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+		pkID = append(pkID, o.ID)
+	}
+	PKArgExpr := psql.Any(psql.Cast(psql.Arg(pkID), "uuid[]"))
+
+	// countResult holds one scanned row from the batch count query.
+	// FK columns are aliased to the parent PK column names for direct map lookup.
+	type countResult struct {
+		ID    uuid.UUID
+		Count int64
+	}
+
+	batchMods := []bob.Mod[*dialect.SelectQuery]{
+		// SELECT fk AS parent_pk, count(*)
+		sm.Columns(
+			FinancekitAccountLinks.Columns.AccountID.As("id"),
+			psql.Raw("count(*) as count"),
+		),
+		// Single-hop: FROM related table directly
+		sm.From(FinancekitAccountLinks.NameAsExpr()),
+
+		// WHERE fk IN (parent PKs) — psql single-column FK uses `= ANY(array)` (see PKArgExpr above)
+		sm.Where(FinancekitAccountLinks.Columns.AccountID.EQ(PKArgExpr)),
+		// GROUP BY fk columns
+		sm.GroupBy(FinancekitAccountLinks.Columns.AccountID),
+	}
+	batchMods = append(batchMods, mods...)
+
+	results, err := bob.All(ctx, exec,
+		psql.Select(batchMods...),
+		scan.StructMapper[countResult](),
+	)
+	if err != nil {
+		return err
+	}
+
+	// Single-column FK: direct map lookup
+	countMap := make(map[uuid.UUID]int64, len(results))
+	for _, r := range results {
+		countMap[r.ID] = r.Count
+	}
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+		count := countMap[o.ID]
+		o.C.FinancekitAccountLinks = &count
+	}
+
+	return nil
 }
 
 // LoadCountPlaidAccountLinks loads the count of PlaidAccountLinks into the C struct
@@ -1655,10 +1974,11 @@ func (os AccountSlice) LoadCountTransactions(ctx context.Context, exec bob.Execu
 }
 
 type accountJoins[Q dialect.Joinable] struct {
-	typ               string
-	PlaidAccountLinks modAs[Q, plaidAccountLinkColumns]
-	Sync              modAs[Q, syncColumns]
-	Transactions      modAs[Q, transactionColumns]
+	typ                    string
+	FinancekitAccountLinks modAs[Q, financekitAccountLinkColumns]
+	PlaidAccountLinks      modAs[Q, plaidAccountLinkColumns]
+	Sync                   modAs[Q, syncColumns]
+	Transactions           modAs[Q, transactionColumns]
 }
 
 func (j accountJoins[Q]) aliasedAs(alias string) accountJoins[Q] {
@@ -1668,6 +1988,20 @@ func (j accountJoins[Q]) aliasedAs(alias string) accountJoins[Q] {
 func buildAccountJoins[Q dialect.Joinable](cols accountColumns, typ string) accountJoins[Q] {
 	return accountJoins[Q]{
 		typ: typ,
+		FinancekitAccountLinks: modAs[Q, financekitAccountLinkColumns]{
+			c: FinancekitAccountLinks.Columns,
+			f: func(to financekitAccountLinkColumns) bob.Mod[Q] {
+				mods := make(mods.QueryMods[Q], 0, 1)
+
+				{
+					mods = append(mods, dialect.Join[Q](typ, FinancekitAccountLinks.NameExpr().As(to.Alias())).On(
+						to.AccountID.EQ(cols.ID),
+					))
+				}
+
+				return mods
+			},
+		},
 		PlaidAccountLinks: modAs[Q, plaidAccountLinkColumns]{
 			c: PlaidAccountLinks.Columns,
 			f: func(to plaidAccountLinkColumns) bob.Mod[Q] {

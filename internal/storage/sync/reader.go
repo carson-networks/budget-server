@@ -2,6 +2,8 @@ package sync
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
 	"github.com/gofrs/uuid/v5"
@@ -14,6 +16,18 @@ type Reader struct {
 
 func NewReader(exec bob.Executor) *Reader {
 	return &Reader{exec: exec}
+}
+
+// FindByAccountID returns the sync record for accountID, or nil if not found.
+func (r *Reader) FindByAccountID(ctx context.Context, accountID uuid.UUID) (*Sync, error) {
+	row, err := bobgen.FindSync(ctx, r.exec, accountID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return bobSyncToSync(row), nil
 }
 
 // ListAll returns all sync records.

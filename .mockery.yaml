@@ -12,6 +12,7 @@ packages:
       ICategoryWriter:
       IBudgetWriter:
       IPlaidWriter:
+      IFinanceKitWriter:
       ISyncWriter:
       IAPIKeyWriter:
   github.com/carson-networks/budget-server/internal/operator:

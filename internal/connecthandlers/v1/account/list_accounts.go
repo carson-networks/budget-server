@@ -4,11 +4,13 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	"github.com/gofrs/uuid/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	account "github.com/carson-networks/budget-server/internal/connecthandlers/gen/account/v1"
 	"github.com/carson-networks/budget-server/internal/logging"
 	storageaccount "github.com/carson-networks/budget-server/internal/storage/account"
+	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 )
 
 // ListAccounts implements account.v1.AccountService.ListAccounts.
@@ -34,7 +36,8 @@ func (s *Service) ListAccounts(ctx context.Context, req *account.ListAccountsReq
 	if logData != nil {
 		stopTimer = logData.AddTiming("listAccountsMs")
 	}
-	result, err := s.Storage.Read().Accounts.List(ctx, filter)
+	reader := s.Storage.Read()
+	result, err := reader.Accounts.List(ctx, filter)
 	if stopTimer != nil {
 		stopTimer()
 	}
@@ -50,25 +53,62 @@ func (s *Service) ListAccounts(ctx context.Context, req *account.ListAccountsReq
 		logData.AddData("accountCount", len(accounts))
 	}
 
+	var syncs []*syncstore.Sync
+	if len(accounts) > 0 {
+		ids := make([]uuid.UUID, len(accounts))
+		for i, acc := range accounts {
+			ids[i] = acc.ID
+		}
+		syncs, err = reader.Sync.ListByAccountIDs(ctx, ids)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err.Error()).WithCause(err)
+		}
+	}
+
+	return listAccountsResponse(result, accounts, syncs), nil
+}
+
+func listAccountsResponse(result *storageaccount.AccountListResult, accounts []*storageaccount.Account, syncs []*syncstore.Sync) *account.ListAccountsResponse {
+	syncByAccountID := make(map[uuid.UUID]syncstore.SyncType, len(syncs))
+	for _, s := range syncs {
+		syncByAccountID[s.AccountID] = s.SyncType
+	}
+
 	out := &account.ListAccountsResponse{
 		Accounts: make([]*account.Account, len(accounts)),
 	}
 	for i, acc := range accounts {
+		syncType, hasSync := syncByAccountID[acc.ID]
 		out.Accounts[i] = &account.Account{
 			Id:              acc.ID.String(),
 			Name:            acc.Name,
-			Type:            toConnectAccountType(acc.Type),
+			Type:            ToConnectAccountType(acc.Type),
 			SubType:         acc.SubType,
 			Balance:         acc.Balance.String(),
 			StartingBalance: acc.StartingBalance.String(),
 			CreatedAt:       timestamppb.New(acc.CreatedAt),
+			Integration:     toConnectAccountIntegration(syncType, hasSync),
 		}
 	}
-	if result.NextCursor != nil {
+	if result != nil && result.NextCursor != nil {
 		out.NextCursor = &account.ListAccountsCursor{
 			Position: int32(result.NextCursor.Position),
 			Limit:    int32(result.NextCursor.Limit),
 		}
 	}
-	return out, nil
+	return out
+}
+
+func toConnectAccountIntegration(syncType syncstore.SyncType, hasSync bool) account.AccountIntegration {
+	if !hasSync {
+		return account.AccountIntegration_ACCOUNT_INTEGRATION_MANUAL
+	}
+	switch syncType {
+	case syncstore.SyncType_Plaid:
+		return account.AccountIntegration_ACCOUNT_INTEGRATION_PLAID
+	case syncstore.SyncType_FinanceKit:
+		return account.AccountIntegration_ACCOUNT_INTEGRATION_FINANCEKIT
+	default:
+		return account.AccountIntegration_ACCOUNT_INTEGRATION_UNSPECIFIED
+	}
 }

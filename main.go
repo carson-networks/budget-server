@@ -33,6 +33,7 @@ func main() {
 
 	syncRegistry := budgetsync.NewRegistry()
 	syncRegistry.Register(providers.NewPlaidProvider(plaid))
+	syncRegistry.Register(providers.NewFinanceKitProvider())
 	orchestrator := budgetsync.NewOrchestrator(syncRegistry, dbStorage)
 
 	connectSrv := api.ConnectServer{

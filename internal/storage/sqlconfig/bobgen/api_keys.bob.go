@@ -5,7 +5,9 @@ package bobgen
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/aarondl/opt/null"
@@ -19,6 +21,9 @@ import (
 	"github.com/stephenafamo/bob/dialect/psql/sm"
 	"github.com/stephenafamo/bob/dialect/psql/um"
 	"github.com/stephenafamo/bob/expr"
+	"github.com/stephenafamo/bob/mods"
+	"github.com/stephenafamo/bob/orm"
+	"github.com/stephenafamo/bob/types/pgtypes"
 	"github.com/stephenafamo/scan"
 )
 
@@ -30,6 +35,10 @@ type APIKey struct {
 	CreatedAt  time.Time           `db:"created_at" `
 	LastUsedAt null.Val[time.Time] `db:"last_used_at" `
 	RevokedAt  null.Val[time.Time] `db:"revoked_at" `
+
+	R apiKeyR `db:"-" `
+
+	C apiKeyC `db:"-" `
 }
 
 // APIKeySlice is an alias for a slice of pointers to APIKey.
@@ -41,6 +50,20 @@ var APIKeys = psql.NewTablex[*APIKey, APIKeySlice, *APIKeySetter]("", "api_keys"
 
 // APIKeysQuery is a query on the api_keys table
 type APIKeysQuery = *psql.ViewQuery[*APIKey, APIKeySlice]
+
+// apiKeyR is where relationships are stored.
+type apiKeyR struct {
+	FinancekitAccountLinks FinancekitAccountLinkSlice // financekit_account_links.financekit_account_links_api_key_id_fkey
+	// Loaded reports whether each relationship has been loaded.
+	// A relationship's bool is set by Load*, Preload, ThenLoad, factory builds,
+	// and to-one Attach/Insert operations. To-many Attach/Insert operations leave it unchanged.
+	Loaded apiKeyRLoaded `db:"-" `
+}
+
+// apiKeyRLoaded tracks which relationships on APIKey have been loaded.
+type apiKeyRLoaded struct {
+	FinancekitAccountLinks bool // financekit_account_links.financekit_account_links_api_key_id_fkey
+}
 
 func buildAPIKeyColumns(tableName string) apiKeyColumns {
 	columnsExpr := expr.NewColumnsExpr(
@@ -356,6 +379,7 @@ func (o *APIKey) Update(ctx context.Context, exec bob.Executor, s *APIKeySetter)
 		return err
 	}
 
+	o.R = v.R
 	*o = *v
 
 	return nil
@@ -375,7 +399,7 @@ func (o *APIKey) Reload(ctx context.Context, exec bob.Executor) error {
 	if err != nil {
 		return err
 	}
-
+	o2.R = o.R
 	*o = *o2
 
 	return nil
@@ -432,7 +456,7 @@ func (o APIKeySlice) copyMatchingRows(from ...*APIKey) {
 		if !ok {
 			continue
 		}
-
+		new.R = old.R
 		o[i] = new
 	}
 }
@@ -556,6 +580,99 @@ func (o APIKeySlice) ReloadAll(ctx context.Context, exec bob.Executor) error {
 	return nil
 }
 
+// FinancekitAccountLinks starts a query for related objects on financekit_account_links
+func (o *APIKey) FinancekitAccountLinks(mods ...bob.Mod[*dialect.SelectQuery]) FinancekitAccountLinksQuery {
+	return FinancekitAccountLinks.Query(append(mods,
+		sm.Where(FinancekitAccountLinks.Columns.APIKeyID.EQ(psql.Arg(o.ID))),
+	)...)
+}
+
+func (os APIKeySlice) FinancekitAccountLinks(mods ...bob.Mod[*dialect.SelectQuery]) FinancekitAccountLinksQuery {
+	pkID := make(pgtypes.Array[uuid.UUID], 0, len(os))
+
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+		pkID = append(pkID, o.ID)
+	}
+	PKArgExpr := psql.Any(psql.Cast(psql.Arg(pkID), "uuid[]"))
+
+	return FinancekitAccountLinks.Query(append(mods,
+		sm.Where(FinancekitAccountLinks.Columns.APIKeyID.EQ(PKArgExpr)),
+	)...)
+}
+
+func insertAPIKeyFinancekitAccountLinks0(ctx context.Context, exec bob.Executor, financekitAccountLinks1 []*FinancekitAccountLinkSetter, apiKey0 *APIKey) (FinancekitAccountLinkSlice, error) {
+	for i := range financekitAccountLinks1 {
+		financekitAccountLinks1[i].APIKeyID = omit.From(apiKey0.ID)
+	}
+
+	ret, err := FinancekitAccountLinks.Insert(bob.ToMods(financekitAccountLinks1...)).All(ctx, exec)
+	if err != nil {
+		return ret, fmt.Errorf("insertAPIKeyFinancekitAccountLinks0: %w", err)
+	}
+
+	return ret, nil
+}
+
+func attachAPIKeyFinancekitAccountLinks0(ctx context.Context, exec bob.Executor, count int, financekitAccountLinks1 FinancekitAccountLinkSlice, apiKey0 *APIKey) (FinancekitAccountLinkSlice, error) {
+	setter := &FinancekitAccountLinkSetter{
+		APIKeyID: omit.From(apiKey0.ID),
+	}
+
+	err := financekitAccountLinks1.UpdateAll(ctx, exec, *setter)
+	if err != nil {
+		return nil, fmt.Errorf("attachAPIKeyFinancekitAccountLinks0: %w", err)
+	}
+
+	return financekitAccountLinks1, nil
+}
+
+func (apiKey0 *APIKey) InsertFinancekitAccountLinks(ctx context.Context, exec bob.Executor, related ...*FinancekitAccountLinkSetter) error {
+	if len(related) == 0 {
+		return nil
+	}
+
+	var err error
+
+	financekitAccountLinks1, err := insertAPIKeyFinancekitAccountLinks0(ctx, exec, related, apiKey0)
+	if err != nil {
+		return err
+	}
+
+	apiKey0.R.FinancekitAccountLinks = append(apiKey0.R.FinancekitAccountLinks, financekitAccountLinks1...)
+
+	for _, rel := range financekitAccountLinks1 {
+		rel.R.APIKey = apiKey0
+		rel.R.Loaded.APIKey = true
+	}
+	return nil
+}
+
+func (apiKey0 *APIKey) AttachFinancekitAccountLinks(ctx context.Context, exec bob.Executor, related ...*FinancekitAccountLink) error {
+	if len(related) == 0 {
+		return nil
+	}
+
+	var err error
+	financekitAccountLinks1 := FinancekitAccountLinkSlice(related)
+
+	_, err = attachAPIKeyFinancekitAccountLinks0(ctx, exec, len(related), financekitAccountLinks1, apiKey0)
+	if err != nil {
+		return err
+	}
+
+	apiKey0.R.FinancekitAccountLinks = append(apiKey0.R.FinancekitAccountLinks, financekitAccountLinks1...)
+
+	for _, rel := range related {
+		rel.R.APIKey = apiKey0
+		rel.R.Loaded.APIKey = true
+	}
+
+	return nil
+}
+
 type apiKeyWhere[Q psql.Filterable] struct {
 	cols       apiKeyColumns
 	ID         psql.WhereMod[Q, uuid.UUID]
@@ -564,6 +681,7 @@ type apiKeyWhere[Q psql.Filterable] struct {
 	CreatedAt  psql.WhereMod[Q, time.Time]
 	LastUsedAt psql.WhereNullMod[Q, time.Time]
 	RevokedAt  psql.WhereNullMod[Q, time.Time]
+	R          apiKeyWhereR[Q]
 }
 
 func (apiKeyWhere[Q]) AliasedAs(alias string) apiKeyWhere[Q] {
@@ -579,5 +697,418 @@ func buildAPIKeyWhere[Q psql.Filterable](cols apiKeyColumns) apiKeyWhere[Q] {
 		CreatedAt:  psql.Where[Q, time.Time](cols.CreatedAt.Expression),
 		LastUsedAt: psql.WhereNull[Q, time.Time](cols.LastUsedAt.Expression),
 		RevokedAt:  psql.WhereNull[Q, time.Time](cols.RevokedAt.Expression),
+		R:          apiKeyWhereR[Q]{cols: cols},
+	}
+}
+
+// apiKeyWhereR holds the relationship-based filters of
+// apiKeyWhere under the R namespace — mirroring the model's
+// R struct — so they cannot collide with column-based filter fields.
+type apiKeyWhereR[Q psql.Filterable] struct {
+	cols apiKeyColumns
+}
+
+// HasFinancekitAccountLinks filters parents that have a matching FinancekitAccountLinks using a
+// correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
+// multiply parent rows, so no DISTINCT is needed. The optional filters are
+// applied to the subquery (i.e. to FinancekitAccountLinks).
+func (w apiKeyWhereR[Q]) HasFinancekitAccountLinks(filters ...bob.Mod[*dialect.SelectQuery]) mods.Where[Q] {
+	q := psql.Select(
+		sm.Columns(psql.Raw("1")),
+		sm.From(FinancekitAccountLinks.NameExpr()),
+		sm.Where(FinancekitAccountLinks.Columns.APIKeyID.EQ(w.cols.ID)),
+	)
+	q.Apply(filters...)
+	return mods.Where[Q]{E: psql.Exists(q)}
+}
+
+// NULL-tolerant scan buffer for apiKeyScanMapperNullable:
+// on a LEFT JOIN miss every column comes back NULL, so each field uses the
+// nullable version of the column type even when the column itself is NOT NULL.
+type apiKeyPreloadBuf struct {
+	ID         null.Val[uuid.UUID]
+	Name       null.Val[string]
+	KeyHash    null.Val[[]byte]
+	CreatedAt  null.Val[time.Time]
+	LastUsedAt null.Val[time.Time]
+	RevokedAt  null.Val[time.Time]
+}
+
+// apiKeyScanMapperNullable maps the preloaded apiKey
+// columns (prefixed with the runtime join alias) without reflection, while
+// keeping the LEFT JOIN semantics of the reflection-based mapper: a row whose
+// prefixed columns are all NULL yields nil (no child), and NULL values never
+// error, they just leave the zero value in the field.
+func apiKeyScanMapperNullable(prefix string) scan.Mapper[*APIKey] {
+	return func(ctx context.Context, cols []string) (scan.BeforeFunc, func(any) (*APIKey, error)) {
+		// resolve the column names once per query, not per row
+		type target struct {
+			idx int
+			dst func(b *apiKeyPreloadBuf) any
+		}
+		targets := make([]target, 0, 6)
+		for i, col := range cols {
+			name, ok := strings.CutPrefix(col, prefix)
+			if !ok {
+				continue
+			}
+			switch name {
+			case "id":
+				targets = append(targets, target{i, func(b *apiKeyPreloadBuf) any { return &b.ID }})
+			case "name":
+				targets = append(targets, target{i, func(b *apiKeyPreloadBuf) any { return &b.Name }})
+			case "key_hash":
+				targets = append(targets, target{i, func(b *apiKeyPreloadBuf) any { return &b.KeyHash }})
+			case "created_at":
+				targets = append(targets, target{i, func(b *apiKeyPreloadBuf) any { return &b.CreatedAt }})
+			case "last_used_at":
+				targets = append(targets, target{i, func(b *apiKeyPreloadBuf) any { return &b.LastUsedAt }})
+			case "revoked_at":
+				targets = append(targets, target{i, func(b *apiKeyPreloadBuf) any { return &b.RevokedAt }})
+			}
+		}
+
+		// One scratch buffer reused for every row: before -> scan -> after runs
+		// synchronously per row, the scheduled columns are fully overwritten each
+		// row, and unselected columns stay zero, so a single buffer preserves the
+		// per-row NULL semantics without allocating a buffer per parent row. The
+		// returned child (o below) is always freshly allocated, so buf never
+		// escapes past the after func.
+		buf := new(apiKeyPreloadBuf)
+		return func(row *scan.Row) (any, error) {
+				for _, t := range targets {
+					row.ScheduleScanByIndex(t.idx, t.dst(buf))
+				}
+				return buf, nil
+			}, func(link any) (*APIKey, error) {
+				buf := link.(*apiKeyPreloadBuf)
+
+				// Same rule as the reflection mapper's row validator: the child
+				// exists only if at least one of its columns is not NULL. Columns
+				// not selected by the query are never scanned and stay invalid,
+				// so this check also matches when only a subset is selected.
+				if !(buf.ID.IsValue()) &&
+					!(buf.Name.IsValue()) &&
+					!(buf.KeyHash.IsValue()) &&
+					!(buf.CreatedAt.IsValue()) &&
+					!(buf.LastUsedAt.IsValue()) &&
+					!(buf.RevokedAt.IsValue()) {
+					return nil, nil
+				}
+
+				o := new(APIKey)
+				if buf.ID.IsValue() {
+					o.ID = buf.ID.MustGet()
+				}
+				if buf.Name.IsValue() {
+					o.Name = buf.Name.MustGet()
+				}
+				if buf.KeyHash.IsValue() {
+					o.KeyHash = buf.KeyHash.MustGet()
+				}
+				if buf.CreatedAt.IsValue() {
+					o.CreatedAt = buf.CreatedAt.MustGet()
+				}
+				o.LastUsedAt = buf.LastUsedAt
+				o.RevokedAt = buf.RevokedAt
+				return o, nil
+			}
+	}
+}
+
+func (o *APIKey) Preload(name string, retrieved any) error {
+	if o == nil {
+		return nil
+	}
+
+	switch name {
+	case "FinancekitAccountLinks":
+		rels, ok := retrieved.(FinancekitAccountLinkSlice)
+		if !ok {
+			return fmt.Errorf("apiKey cannot load %T as %q", retrieved, name)
+		}
+
+		o.R.FinancekitAccountLinks = rels
+		o.R.Loaded.FinancekitAccountLinks = true
+
+		for _, rel := range rels {
+			if rel != nil {
+				rel.R.APIKey = o
+				rel.R.Loaded.APIKey = true
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("apiKey has no relationship %q", name)
+	}
+}
+
+type apiKeyPreloader struct{}
+
+func buildAPIKeyPreloader() apiKeyPreloader {
+	return apiKeyPreloader{}
+}
+
+type apiKeyThenLoader[Q orm.Loadable] struct {
+	FinancekitAccountLinks func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+}
+
+func buildAPIKeyThenLoader[Q orm.Loadable]() apiKeyThenLoader[Q] {
+	type FinancekitAccountLinksLoadInterface interface {
+		LoadFinancekitAccountLinks(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
+	}
+
+	return apiKeyThenLoader[Q]{
+		FinancekitAccountLinks: thenLoadBuilder[Q](
+			"FinancekitAccountLinks",
+			func(ctx context.Context, exec bob.Executor, retrieved FinancekitAccountLinksLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
+				return retrieved.LoadFinancekitAccountLinks(ctx, exec, mods...)
+			},
+		),
+	}
+}
+
+// LoadFinancekitAccountLinks loads the apiKey's FinancekitAccountLinks into the .R struct
+func (o *APIKey) LoadFinancekitAccountLinks(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if o == nil {
+		return nil
+	}
+
+	// Reset the relationship
+	o.R.FinancekitAccountLinks = nil
+	o.R.Loaded.FinancekitAccountLinks = false
+
+	related, err := o.FinancekitAccountLinks(mods...).All(ctx, exec)
+	if err != nil {
+		return err
+	}
+
+	for _, rel := range related {
+		rel.R.APIKey = o
+		rel.R.Loaded.APIKey = true
+	}
+
+	o.R.FinancekitAccountLinks = related
+	o.R.Loaded.FinancekitAccountLinks = true
+	return nil
+}
+
+// LoadFinancekitAccountLinks loads the apiKey's FinancekitAccountLinks into the .R struct
+func (os APIKeySlice) LoadFinancekitAccountLinks(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if len(os) == 0 {
+		return nil
+	}
+
+	financekitAccountLinks, err := os.FinancekitAccountLinks(mods...).All(ctx, exec)
+	if err != nil {
+		return err
+	}
+
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+
+		o.R.FinancekitAccountLinks = nil
+		o.R.Loaded.FinancekitAccountLinks = true
+	}
+	// O(N+M) stitch via a map keyed by the join column (key -> []parent; was O(N*M)).
+	apiKeyByKey := make(map[uuid.UUID][]*APIKey, len(os))
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+
+		apiKeyByKey[o.ID] = append(apiKeyByKey[o.ID], o)
+	}
+
+	for _, rel := range financekitAccountLinks {
+
+		owners, ok := apiKeyByKey[rel.APIKeyID]
+		if !ok {
+			continue
+		}
+
+		for _, o := range owners {
+
+			rel.R.APIKey = o
+			rel.R.Loaded.APIKey = true
+
+			o.R.FinancekitAccountLinks = append(o.R.FinancekitAccountLinks, rel)
+
+		}
+	}
+
+	return nil
+}
+
+// apiKeyC is where relationship counts are stored.
+type apiKeyC struct {
+	FinancekitAccountLinks *int64
+}
+
+// PreloadCount sets a count in the C struct by name
+func (o *APIKey) PreloadCount(name string, count int64) error {
+	if o == nil {
+		return nil
+	}
+
+	switch name {
+	case "FinancekitAccountLinks":
+		o.C.FinancekitAccountLinks = &count
+	}
+	return nil
+}
+
+type apiKeyCountPreloader struct {
+	FinancekitAccountLinks func(...bob.Mod[*dialect.SelectQuery]) psql.Preloader
+}
+
+func buildAPIKeyCountPreloader() apiKeyCountPreloader {
+	return apiKeyCountPreloader{
+		FinancekitAccountLinks: func(mods ...bob.Mod[*dialect.SelectQuery]) psql.Preloader {
+			return countPreloader[*APIKey]("FinancekitAccountLinks", func(parent string) bob.Expression {
+				// Build a correlated subquery: (SELECT COUNT(*) FROM related WHERE fk = parent.pk)
+				if parent == "" {
+					parent = APIKeys.Alias()
+				}
+
+				subqueryMods := []bob.Mod[*dialect.SelectQuery]{
+					sm.Columns(psql.Raw("count(*)")),
+
+					sm.From(FinancekitAccountLinks.NameAsExpr()),
+					sm.Where(psql.Quote(FinancekitAccountLinks.Alias(), "api_key_id").EQ(psql.Quote(parent, "id"))),
+				}
+				subqueryMods = append(subqueryMods, mods...)
+				return psql.Group(psql.Select(subqueryMods...).Expression)
+			})
+		},
+	}
+}
+
+type apiKeyCountThenLoader[Q orm.Loadable] struct {
+	FinancekitAccountLinks func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+}
+
+func buildAPIKeyCountThenLoader[Q orm.Loadable]() apiKeyCountThenLoader[Q] {
+	type FinancekitAccountLinksCountInterface interface {
+		LoadCountFinancekitAccountLinks(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
+	}
+
+	return apiKeyCountThenLoader[Q]{
+		FinancekitAccountLinks: countThenLoadBuilder[Q](
+			"FinancekitAccountLinks",
+			func(ctx context.Context, exec bob.Executor, retrieved FinancekitAccountLinksCountInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
+				return retrieved.LoadCountFinancekitAccountLinks(ctx, exec, mods...)
+			},
+		),
+	}
+}
+
+// LoadCountFinancekitAccountLinks loads the count of FinancekitAccountLinks into the C struct
+func (o *APIKey) LoadCountFinancekitAccountLinks(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if o == nil {
+		return nil
+	}
+
+	count, err := o.FinancekitAccountLinks(mods...).Count(ctx, exec)
+	if err != nil {
+		return err
+	}
+
+	o.C.FinancekitAccountLinks = &count
+	return nil
+}
+
+// LoadCountFinancekitAccountLinks loads the count of FinancekitAccountLinks for a slice in a single batch query
+func (os APIKeySlice) LoadCountFinancekitAccountLinks(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if len(os) == 0 {
+		return nil
+	}
+
+	// Build the IN arg expression from parent PKs
+
+	pkID := make(pgtypes.Array[uuid.UUID], 0, len(os))
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+		pkID = append(pkID, o.ID)
+	}
+	PKArgExpr := psql.Any(psql.Cast(psql.Arg(pkID), "uuid[]"))
+
+	// countResult holds one scanned row from the batch count query.
+	// FK columns are aliased to the parent PK column names for direct map lookup.
+	type countResult struct {
+		ID    uuid.UUID
+		Count int64
+	}
+
+	batchMods := []bob.Mod[*dialect.SelectQuery]{
+		// SELECT fk AS parent_pk, count(*)
+		sm.Columns(
+			FinancekitAccountLinks.Columns.APIKeyID.As("id"),
+			psql.Raw("count(*) as count"),
+		),
+		// Single-hop: FROM related table directly
+		sm.From(FinancekitAccountLinks.NameAsExpr()),
+
+		// WHERE fk IN (parent PKs) — psql single-column FK uses `= ANY(array)` (see PKArgExpr above)
+		sm.Where(FinancekitAccountLinks.Columns.APIKeyID.EQ(PKArgExpr)),
+		// GROUP BY fk columns
+		sm.GroupBy(FinancekitAccountLinks.Columns.APIKeyID),
+	}
+	batchMods = append(batchMods, mods...)
+
+	results, err := bob.All(ctx, exec,
+		psql.Select(batchMods...),
+		scan.StructMapper[countResult](),
+	)
+	if err != nil {
+		return err
+	}
+
+	// Single-column FK: direct map lookup
+	countMap := make(map[uuid.UUID]int64, len(results))
+	for _, r := range results {
+		countMap[r.ID] = r.Count
+	}
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+		count := countMap[o.ID]
+		o.C.FinancekitAccountLinks = &count
+	}
+
+	return nil
+}
+
+type apiKeyJoins[Q dialect.Joinable] struct {
+	typ                    string
+	FinancekitAccountLinks modAs[Q, financekitAccountLinkColumns]
+}
+
+func (j apiKeyJoins[Q]) aliasedAs(alias string) apiKeyJoins[Q] {
+	return buildAPIKeyJoins[Q](buildAPIKeyColumns(alias), j.typ)
+}
+
+func buildAPIKeyJoins[Q dialect.Joinable](cols apiKeyColumns, typ string) apiKeyJoins[Q] {
+	return apiKeyJoins[Q]{
+		typ: typ,
+		FinancekitAccountLinks: modAs[Q, financekitAccountLinkColumns]{
+			c: FinancekitAccountLinks.Columns,
+			f: func(to financekitAccountLinkColumns) bob.Mod[Q] {
+				mods := make(mods.QueryMods[Q], 0, 1)
+
+				{
+					mods = append(mods, dialect.Join[Q](typ, FinancekitAccountLinks.NameExpr().As(to.Alias())).On(
+						to.APIKeyID.EQ(cols.ID),
+					))
+				}
+
+				return mods
+			},
+		},
 	}
 }
