@@ -4,6 +4,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/carson-networks/budget-server/api"
+	"github.com/carson-networks/budget-server/internal/auth"
 	"github.com/carson-networks/budget-server/internal/config"
 	"github.com/carson-networks/budget-server/internal/logging"
 	"github.com/carson-networks/budget-server/internal/operator"
@@ -41,6 +42,7 @@ func main() {
 		Operator:     op,
 		PlaidClient:  plaid,
 		Orchestrator: orchestrator,
+		AuthStore:    auth.NewStorageStore(dbStorage),
 	}
 	connectSrv.Serve()
 }

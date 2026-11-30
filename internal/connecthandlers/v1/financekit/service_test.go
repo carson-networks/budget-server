@@ -17,25 +17,23 @@ import (
 	"github.com/carson-networks/budget-server/internal/version"
 )
 
-func TestService_GetStatus(t *testing.T) {
+func TestService_GetStatus_MissingKeyInfo(t *testing.T) {
 	svc := &Service{}
+	_, err := svc.GetStatus(context.Background(), &financekit.GetStatusRequest{})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+}
 
-	t.Run("missing key info returns unauthenticated", func(t *testing.T) {
-		_, err := svc.GetStatus(context.Background(), &financekit.GetStatusRequest{})
-		require.Error(t, err)
-		assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+func TestService_GetStatus_Authenticated(t *testing.T) {
+	svc := &Service{}
+	ctx := auth.WithKeyInfo(context.Background(), auth.KeyInfo{
+		ID:   uuid.Must(uuid.NewV4()),
+		Name: "Carson's iPhone",
 	})
-
-	t.Run("authenticated context returns key name and server version", func(t *testing.T) {
-		ctx := auth.WithKeyInfo(context.Background(), auth.KeyInfo{
-			ID:   uuid.Must(uuid.NewV4()),
-			Name: "Carson's iPhone",
-		})
-		res, err := svc.GetStatus(ctx, &financekit.GetStatusRequest{})
-		require.NoError(t, err)
-		assert.Equal(t, "Carson's iPhone", res.GetKeyName())
-		assert.Equal(t, version.Version, res.GetServerVersion())
-	})
+	res, err := svc.GetStatus(ctx, &financekit.GetStatusRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, "Carson's iPhone", res.GetKeyName())
+	assert.Equal(t, version.Version, res.GetServerVersion())
 }
 
 func TestService_RemainingRPCsAreUnimplemented(t *testing.T) {

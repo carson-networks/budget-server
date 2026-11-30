@@ -61,12 +61,8 @@ func (c *ConnectServer) Handler() http.Handler {
 	budget.RegisterBudgetServiceHandler(connectServer, budgetSvc)
 	plaid.RegisterPlaidServiceHandler(connectServer, plaidSvc)
 
-	authStore := c.AuthStore
-	if authStore == nil {
-		authStore = auth.NewStorageStore(c.Storage)
-	}
 	// Apply bearer auth only to FinanceKitService; existing web services stay unwrapped.
-	financeKitServer := connect.NewServer(auth.NewAuthInterceptor(authStore, c.Logger, time.Now))
+	financeKitServer := connect.NewServer(NewAuthInterceptor(c.AuthStore, c.Logger, time.Now))
 	financekit.RegisterFinanceKitServiceHandler(financeKitServer, financeKitSvc)
 
 	mux := http.NewServeMux()

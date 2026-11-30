@@ -1,4 +1,4 @@
-package auth
+package api
 
 import (
 	"context"
@@ -6,49 +6,16 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/gofrs/uuid/v5"
 	"github.com/sirupsen/logrus"
 
-	"github.com/carson-networks/budget-server/internal/storage"
-	apikeystore "github.com/carson-networks/budget-server/internal/storage/apikey"
+	"github.com/carson-networks/budget-server/internal/auth"
 )
 
 const lastUsedMinInterval = time.Minute
 
-// Store is the minimal API key persistence surface needed by the auth interceptor.
-type Store interface {
-	FindByHash(ctx context.Context, keyHash []byte) (*apikeystore.APIKey, error)
-	TouchLastUsed(ctx context.Context, id uuid.UUID, usedAt time.Time, minInterval time.Duration) error
-}
-
-// StorageStore adapts *storage.Storage to Store.
-type StorageStore struct {
-	storage *storage.Storage
-}
-
-func NewStorageStore(s *storage.Storage) *StorageStore {
-	return &StorageStore{storage: s}
-}
-
-func (s *StorageStore) FindByHash(ctx context.Context, keyHash []byte) (*apikeystore.APIKey, error) {
-	return s.storage.Read().APIKeys.FindByHash(ctx, keyHash)
-}
-
-func (s *StorageStore) TouchLastUsed(ctx context.Context, id uuid.UUID, usedAt time.Time, minInterval time.Duration) error {
-	w, err := s.storage.Write(ctx)
-	if err != nil {
-		return err
-	}
-	if err := w.APIKeys.TouchLastUsed(ctx, id, usedAt, minInterval); err != nil {
-		_ = w.Rollback()
-		return err
-	}
-	return w.Commit()
-}
-
 // NewAuthInterceptor returns a Connect server interceptor that authenticates
 // requests using an Authorization: Bearer <key> header.
-func NewAuthInterceptor(store Store, logger *logrus.Logger, now func() time.Time) connect.ServerInterceptor {
+func NewAuthInterceptor(store auth.Store, logger *logrus.Logger, now func() time.Time) connect.ServerInterceptor {
 	if now == nil {
 		now = time.Now
 	}
@@ -64,7 +31,7 @@ func NewAuthInterceptor(store Store, logger *logrus.Logger, now func() time.Time
 				return connect.NewError(connect.CodeUnauthenticated, "invalid or missing bearer token")
 			}
 
-			key, err := store.FindByHash(ctx, HashKey(token))
+			key, err := store.FindByHash(ctx, auth.HashKey(token))
 			if err != nil {
 				if logger != nil {
 					logger.WithError(err).Error("auth.FindByHash")
@@ -82,7 +49,7 @@ func NewAuthInterceptor(store Store, logger *logrus.Logger, now func() time.Time
 				}
 			}
 
-			ctx = WithKeyInfo(ctx, KeyInfo{
+			ctx = auth.WithKeyInfo(ctx, auth.KeyInfo{
 				ID:   key.ID,
 				Name: key.Name,
 			})
