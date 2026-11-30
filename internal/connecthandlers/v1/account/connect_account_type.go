@@ -22,7 +22,7 @@ func FromConnectAccountType(t account.AccountType) (storageaccount.AccountType, 
 	}
 }
 
-func toConnectAccountType(t storageaccount.AccountType) account.AccountType {
+func ToConnectAccountType(t storageaccount.AccountType) account.AccountType {
 	switch t {
 	case storageaccount.AccountTypeCash:
 		return account.AccountType_ACCOUNT_TYPE_CASH

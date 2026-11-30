@@ -5,17 +5,35 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/gofrs/uuid/v5"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/carson-networks/budget-server/internal/auth"
+	account "github.com/carson-networks/budget-server/internal/connecthandlers/gen/account/v1"
 	financekit "github.com/carson-networks/budget-server/internal/connecthandlers/gen/financekit/v1"
+	"github.com/carson-networks/budget-server/internal/connecthandlers/v1"
+	"github.com/carson-networks/budget-server/internal/operator"
+	"github.com/carson-networks/budget-server/internal/operator/actions"
+	storageaccount "github.com/carson-networks/budget-server/internal/storage/account"
+	apikeystore "github.com/carson-networks/budget-server/internal/storage/apikey"
+	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
+	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/carson-networks/budget-server/internal/version"
 )
+
+func authContext(keyID uuid.UUID, name string) context.Context {
+	return auth.WithKeyInfo(context.Background(), auth.KeyInfo{
+		ID:   keyID,
+		Name: name,
+	})
+}
 
 func TestService_GetStatus_MissingKeyInfo(t *testing.T) {
 	svc := &Service{}
@@ -26,10 +44,7 @@ func TestService_GetStatus_MissingKeyInfo(t *testing.T) {
 
 func TestService_GetStatus_Authenticated(t *testing.T) {
 	svc := &Service{}
-	ctx := auth.WithKeyInfo(context.Background(), auth.KeyInfo{
-		ID:   uuid.Must(uuid.NewV4()),
-		Name: "Test iPhone",
-	})
+	ctx := authContext(uuid.Must(uuid.NewV4()), "Test iPhone")
 	res, err := svc.GetStatus(ctx, &financekit.GetStatusRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, "Test iPhone", res.GetKeyName())
@@ -44,46 +59,233 @@ func TestService_RemainingRPCsAreUnimplemented(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	client := financekit.NewFinanceKitServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL)))
-	ctx := context.Background()
 
-	for _, test := range []struct {
+	_, err := client.PushChanges(context.Background(), &financekit.PushChangesRequest{})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeUnimplemented, connect.CodeOf(err))
+}
+
+func TestBuildListAccountsResponse_ExcludesManualAndPlaidAndMapsOwnership(t *testing.T) {
+	callerKeyID := uuid.Must(uuid.NewV4())
+	otherKeyID := uuid.Must(uuid.NewV4())
+	revokedKeyID := uuid.Must(uuid.NewV4())
+	revokedAt := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+
+	manualAccID := uuid.Must(uuid.NewV4())
+	plaidAccID := uuid.Must(uuid.NewV4())
+	fkOwnedID := uuid.Must(uuid.NewV4())
+	fkOtherID := uuid.Must(uuid.NewV4())
+	fkRevokedID := uuid.Must(uuid.NewV4())
+
+	fkLink1 := uuid.Must(uuid.NewV4())
+	fkLink2 := uuid.Must(uuid.NewV4())
+	fkLink3 := uuid.Must(uuid.NewV4())
+	created := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
+
+	syncs := []*syncstore.Sync{
+		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+		{AccountID: fkOwnedID, SyncType: syncstore.SyncType_FinanceKit},
+		{AccountID: fkOtherID, SyncType: syncstore.SyncType_FinanceKit},
+		{AccountID: fkRevokedID, SyncType: syncstore.SyncType_FinanceKit},
+	}
+	accounts := []*storageaccount.Account{
+		{ID: manualAccID, Name: "Cash", Type: storageaccount.AccountTypeCash, CreatedAt: created},
+		{ID: plaidAccID, Name: "Chase", Type: storageaccount.AccountTypeCash, CreatedAt: created},
+		{ID: fkOwnedID, Name: "Apple Card", Type: storageaccount.AccountTypeCreditCards, SubType: "apple_card", Balance: decimal.NewFromInt(125), CreatedAt: created},
+		{ID: fkOtherID, Name: "Apple Savings", Type: storageaccount.AccountTypeCash, SubType: "apple_savings", Balance: decimal.NewFromInt(1000), CreatedAt: created},
+		{ID: fkRevokedID, Name: "Apple Cash", Type: storageaccount.AccountTypeCash, SubType: "apple_cash", Balance: decimal.NewFromInt(50), CreatedAt: created},
+	}
+	links := []*fkstore.AccountLink{
+		{FinanceKitAccountID: fkLink1, AccountID: fkOwnedID, APIKeyID: callerKeyID, InstitutionName: "Apple"},
+		{FinanceKitAccountID: fkLink2, AccountID: fkOtherID, APIKeyID: otherKeyID, InstitutionName: "Apple"},
+		{FinanceKitAccountID: fkLink3, AccountID: fkRevokedID, APIKeyID: revokedKeyID, InstitutionName: "Apple"},
+	}
+	keys := []*apikeystore.APIKey{
+		{ID: callerKeyID, Name: "My iPhone"},
+		{ID: otherKeyID, Name: "Partner iPhone"},
+		{ID: revokedKeyID, Name: "Old iPhone", RevokedAt: &revokedAt},
+	}
+
+	res := buildListAccountsResponse(callerKeyID, syncs, accounts, links, keys)
+	require.Len(t, res.Accounts, 3)
+
+	assert.Equal(t, fkOwnedID.String(), res.Accounts[0].GetAccount().GetId())
+	assert.Equal(t, account.AccountIntegration_ACCOUNT_INTEGRATION_FINANCEKIT, res.Accounts[0].GetAccount().GetIntegration())
+	assert.Equal(t, []string{fkLink1.String()}, res.Accounts[0].GetFinancekitAccountIds())
+	assert.Equal(t, "My iPhone", res.Accounts[0].GetOwnerKeyName())
+	assert.True(t, res.Accounts[0].GetOwnedByCaller())
+
+	assert.Equal(t, fkOtherID.String(), res.Accounts[1].GetAccount().GetId())
+	assert.Equal(t, []string{fkLink2.String()}, res.Accounts[1].GetFinancekitAccountIds())
+	assert.Equal(t, "Partner iPhone", res.Accounts[1].GetOwnerKeyName())
+	assert.False(t, res.Accounts[1].GetOwnedByCaller())
+
+	assert.Equal(t, fkRevokedID.String(), res.Accounts[2].GetAccount().GetId())
+	assert.Equal(t, []string{fkLink3.String()}, res.Accounts[2].GetFinancekitAccountIds())
+	assert.Equal(t, "", res.Accounts[2].GetOwnerKeyName())
+	assert.False(t, res.Accounts[2].GetOwnedByCaller())
+}
+
+func TestService_LinkAccount_ValidationErrors(t *testing.T) {
+	validFKID := uuid.Must(uuid.NewV4()).String()
+	ctx := authContext(uuid.Must(uuid.NewV4()), "Test iPhone")
+	svc := &Service{}
+
+	for _, tc := range []struct {
 		name string
-		call func() error
+		req  *financekit.LinkAccountRequest
 	}{
 		{
-			name: "ListAccounts",
-			call: func() error {
-				_, err := client.ListAccounts(ctx, &financekit.ListAccountsRequest{})
-				return err
+			name: "invalid financekit_account_id",
+			req: &financekit.LinkAccountRequest{
+				FinancekitAccountId: "not-a-uuid",
+				Target: &financekit.LinkAccountRequest_NewAccount{
+					NewAccount: &financekit.NewAccount{
+						Name:         "Apple Card",
+						Type:         account.AccountType_ACCOUNT_TYPE_CREDIT_CARDS,
+						CurrencyCode: "USD",
+					},
+				},
 			},
 		},
 		{
-			name: "LinkAccount",
-			call: func() error {
-				_, err := client.LinkAccount(ctx, &financekit.LinkAccountRequest{})
-				return err
+			name: "missing target",
+			req: &financekit.LinkAccountRequest{
+				FinancekitAccountId: validFKID,
 			},
 		},
 		{
-			name: "UnlinkAccount",
-			call: func() error {
-				_, err := client.UnlinkAccount(ctx, &financekit.UnlinkAccountRequest{})
-				return err
+			name: "empty account name",
+			req: &financekit.LinkAccountRequest{
+				FinancekitAccountId: validFKID,
+				Target: &financekit.LinkAccountRequest_NewAccount{
+					NewAccount: &financekit.NewAccount{
+						Name:         "   ",
+						Type:         account.AccountType_ACCOUNT_TYPE_CREDIT_CARDS,
+						CurrencyCode: "USD",
+					},
+				},
 			},
 		},
 		{
-			name: "PushChanges",
-			call: func() error {
-				_, err := client.PushChanges(ctx, &financekit.PushChangesRequest{})
-				return err
+			name: "unspecified account type",
+			req: &financekit.LinkAccountRequest{
+				FinancekitAccountId: validFKID,
+				Target: &financekit.LinkAccountRequest_NewAccount{
+					NewAccount: &financekit.NewAccount{
+						Name:         "Apple Card",
+						Type:         account.AccountType_ACCOUNT_TYPE_UNSPECIFIED,
+						CurrencyCode: "USD",
+					},
+				},
+			},
+		},
+		{
+			name: "non-USD currency refused",
+			req: &financekit.LinkAccountRequest{
+				FinancekitAccountId: validFKID,
+				Target: &financekit.LinkAccountRequest_NewAccount{
+					NewAccount: &financekit.NewAccount{
+						Name:         "Euro Card",
+						Type:         account.AccountType_ACCOUNT_TYPE_CREDIT_CARDS,
+						CurrencyCode: "EUR",
+					},
+				},
+			},
+		},
+		{
+			name: "invalid existing_account_id",
+			req: &financekit.LinkAccountRequest{
+				FinancekitAccountId: validFKID,
+				Target: &financekit.LinkAccountRequest_ExistingAccountId{
+					ExistingAccountId: "bad-id",
+				},
 			},
 		},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			err := test.call()
-
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := svc.LinkAccount(ctx, tc.req)
 			require.Error(t, err)
-			assert.Equal(t, connect.CodeUnimplemented, connect.CodeOf(err))
+			assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 		})
 	}
+}
+
+func TestService_LinkAccount_SuccessAndErrorMapping(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	accID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	ctx := authContext(keyID, "Test iPhone")
+
+	mockOp := &operator.MockIProcessor{}
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitLinkAccount")).
+		Run(func(args mock.Arguments) {
+			a := args.Get(1).(*actions.FinanceKitLinkAccount)
+			a.AccountID = accID
+		}).Return(nil).Once()
+
+	svc := &Service{Deps: connecthandlers.Deps{Operator: mockOp}}
+	res, err := svc.LinkAccount(ctx, &financekit.LinkAccountRequest{
+		FinancekitAccountId: fkID.String(),
+		Target: &financekit.LinkAccountRequest_NewAccount{
+			NewAccount: &financekit.NewAccount{
+				Name:            "Apple Card",
+				Type:            account.AccountType_ACCOUNT_TYPE_CREDIT_CARDS,
+				SubType:         "apple_card",
+				CurrencyCode:    "USD",
+				InstitutionName: "Apple",
+			},
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, accID.String(), res.GetAccountId())
+	mockOp.AssertExpectations(t)
+}
+
+func TestService_LinkAccount_OwnedByAnotherKeyIncludesOwnerName(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	ctx := authContext(keyID, "Phone B")
+
+	mockOp := &operator.MockIProcessor{}
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitLinkAccount")).
+		Return(&actions.AccountOwnedByAnotherKeyError{OwnerKeyName: "Phone A"}).Once()
+
+	svc := &Service{Deps: connecthandlers.Deps{Operator: mockOp}}
+	_, err := svc.LinkAccount(ctx, &financekit.LinkAccountRequest{
+		FinancekitAccountId: fkID.String(),
+		Target: &financekit.LinkAccountRequest_NewAccount{
+			NewAccount: &financekit.NewAccount{
+				Name:         "Apple Card",
+				Type:         account.AccountType_ACCOUNT_TYPE_CREDIT_CARDS,
+				CurrencyCode: "USD",
+			},
+		},
+	})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+	assert.Contains(t, err.Error(), "Phone A")
+}
+
+func TestService_UnlinkAccount_SuccessAndErrors(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	ctx := authContext(keyID, "Test iPhone")
+
+	mockOp := &operator.MockIProcessor{}
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitUnlinkAccount")).Return(nil).Once()
+	svc := &Service{Deps: connecthandlers.Deps{Operator: mockOp}}
+
+	_, err := svc.UnlinkAccount(ctx, &financekit.UnlinkAccountRequest{FinancekitAccountId: fkID.String()})
+	require.NoError(t, err)
+
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitUnlinkAccount")).
+		Return(actions.ErrFinanceKitLinkNotFound).Once()
+	_, err = svc.UnlinkAccount(ctx, &financekit.UnlinkAccountRequest{FinancekitAccountId: fkID.String()})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+
+	_, err = svc.UnlinkAccount(ctx, &financekit.UnlinkAccountRequest{FinancekitAccountId: "bad-uuid"})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }

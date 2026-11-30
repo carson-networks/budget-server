@@ -66,3 +66,22 @@ func (r *Reader) FindByID(ctx context.Context, id uuid.UUID) (*Account, error) {
 	}
 	return bobAccountToAccount(row), nil
 }
+
+func (r *Reader) ListByIDs(ctx context.Context, ids []uuid.UUID) ([]*Account, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := bobgen.Accounts.Query(
+		bobgen.SelectWhere.Accounts.ID.In(ids...),
+		sm.OrderBy(bobgen.Accounts.Columns.Name).Asc(),
+		sm.OrderBy(bobgen.Accounts.Columns.ID).Asc(),
+	).All(ctx, r.exec)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*Account, len(rows))
+	for i, row := range rows {
+		result[i] = bobAccountToAccount(row)
+	}
+	return result, nil
+}

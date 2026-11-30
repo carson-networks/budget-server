@@ -8,6 +8,7 @@ import (
 	apikeystore "github.com/carson-networks/budget-server/internal/storage/apikey"
 	"github.com/carson-networks/budget-server/internal/storage/budget"
 	"github.com/carson-networks/budget-server/internal/storage/category"
+	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
 	plaidstore "github.com/carson-networks/budget-server/internal/storage/plaid"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/carson-networks/budget-server/internal/storage/transaction"
@@ -50,8 +51,18 @@ type IBudgetWriter interface {
 
 // ISyncWriter defines the sync write operations used by actions.
 type ISyncWriter interface {
+	FindByAccountID(ctx context.Context, accountID uuid.UUID) (*syncstore.Sync, error)
 	Create(ctx context.Context, accountID uuid.UUID, syncType syncstore.SyncType) error
 	Delete(ctx context.Context, accountID uuid.UUID) error
+}
+
+// IFinanceKitWriter defines the FinanceKit write operations used by actions.
+type IFinanceKitWriter interface {
+	FindAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) (*fkstore.AccountLink, error)
+	ListAccountLinksByAccountID(ctx context.Context, accountID uuid.UUID) ([]*fkstore.AccountLink, error)
+	CreateAccountLink(ctx context.Context, link *fkstore.AccountLink) error
+	ReassignAccountOwner(ctx context.Context, accountID uuid.UUID, newAPIKeyID uuid.UUID) error
+	DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error
 }
 
 // IPlaidWriter defines the plaid write operations used by actions.
@@ -89,6 +100,7 @@ type Writer struct {
 	Category    ICategoryWriter
 	Budget      IBudgetWriter
 	Plaid       IPlaidWriter
+	FinanceKit  IFinanceKitWriter
 	Sync        ISyncWriter
 	APIKeys     IAPIKeyWriter
 }
@@ -101,6 +113,7 @@ func NewWriter(tx bob.Tx) Writer {
 		Category:    category.NewWriter(tx),
 		Budget:      budget.NewWriter(tx),
 		Plaid:       plaidstore.NewWriter(tx),
+		FinanceKit:  fkstore.NewWriter(tx),
 		Sync:        syncstore.NewWriter(tx),
 		APIKeys:     apikeystore.NewWriter(tx),
 	}
@@ -112,6 +125,7 @@ func NewWriterForTest() *Writer {
 	mockCat := &MockICategoryWriter{}
 	mockBudget := &MockIBudgetWriter{}
 	mockPlaid := &MockIPlaidWriter{}
+	mockFinanceKit := &MockIFinanceKitWriter{}
 	mockSync := &MockISyncWriter{}
 	mockAPIKeys := &MockIAPIKeyWriter{}
 	return &Writer{
@@ -120,6 +134,7 @@ func NewWriterForTest() *Writer {
 		Category:    mockCat,
 		Budget:      mockBudget,
 		Plaid:       mockPlaid,
+		FinanceKit:  mockFinanceKit,
 		Sync:        mockSync,
 		APIKeys:     mockAPIKeys,
 	}

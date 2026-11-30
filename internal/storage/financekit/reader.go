@@ -1,0 +1,80 @@
+package financekit
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/gofrs/uuid/v5"
+	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/psql/sm"
+
+	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
+)
+
+type Reader struct {
+	exec bob.Executor
+}
+
+func NewReader(exec bob.Executor) *Reader {
+	return &Reader{exec: exec}
+}
+
+// FindAccountLink returns the AccountLink for financeKitAccountID, or nil if not found.
+func (r *Reader) FindAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) (*AccountLink, error) {
+	row, err := bobgen.FindFinancekitAccountLink(ctx, r.exec, financeKitAccountID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return bobAccountLinkToModel(row), nil
+}
+
+func (r *Reader) ListAccountLinksByAccountID(ctx context.Context, accountID uuid.UUID) ([]*AccountLink, error) {
+	rows, err := bobgen.FinancekitAccountLinks.Query(
+		bobgen.SelectWhere.FinancekitAccountLinks.AccountID.EQ(accountID),
+		sm.OrderBy(bobgen.FinancekitAccountLinks.Columns.CreatedAt).Asc(),
+		sm.OrderBy(bobgen.FinancekitAccountLinks.Columns.FinancekitAccountID).Asc(),
+	).All(ctx, r.exec)
+	if err != nil {
+		return nil, err
+	}
+	return convertAccountLinks(rows), nil
+}
+
+func (r *Reader) ListAllAccountLinks(ctx context.Context) ([]*AccountLink, error) {
+	rows, err := bobgen.FinancekitAccountLinks.Query(
+		sm.OrderBy(bobgen.FinancekitAccountLinks.Columns.CreatedAt).Asc(),
+		sm.OrderBy(bobgen.FinancekitAccountLinks.Columns.FinancekitAccountID).Asc(),
+	).All(ctx, r.exec)
+	if err != nil {
+		return nil, err
+	}
+	return convertAccountLinks(rows), nil
+}
+
+func bobAccountLinkToModel(row *bobgen.FinancekitAccountLink) *AccountLink {
+	var resyncStartedAt *time.Time
+	if v, ok := row.ResyncStartedAt.Get(); ok {
+		resyncStartedAt = &v
+	}
+	return &AccountLink{
+		FinanceKitAccountID: row.FinancekitAccountID,
+		AccountID:           row.AccountID,
+		APIKeyID:            row.APIKeyID,
+		InstitutionName:     row.InstitutionName,
+		ResyncStartedAt:     resyncStartedAt,
+		CreatedAt:           row.CreatedAt,
+	}
+}
+
+func convertAccountLinks(rows bobgen.FinancekitAccountLinkSlice) []*AccountLink {
+	out := make([]*AccountLink, len(rows))
+	for i, r := range rows {
+		out[i] = bobAccountLinkToModel(r)
+	}
+	return out
+}

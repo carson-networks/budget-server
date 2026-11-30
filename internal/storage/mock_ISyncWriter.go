@@ -167,3 +167,71 @@ func (_c *MockISyncWriter_Delete_Call) RunAndReturn(run func(ctx context.Context
 	_c.Call.Return(run)
 	return _c
 }
+
+// FindByAccountID provides a mock function for the type MockISyncWriter
+func (_mock *MockISyncWriter) FindByAccountID(ctx context.Context, accountID uuid.UUID) (*sync.Sync, error) {
+	ret := _mock.Called(ctx, accountID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindByAccountID")
+	}
+
+	var r0 *sync.Sync
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (*sync.Sync, error)); ok {
+		return returnFunc(ctx, accountID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) *sync.Sync); ok {
+		r0 = returnFunc(ctx, accountID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*sync.Sync)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, accountID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockISyncWriter_FindByAccountID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByAccountID'
+type MockISyncWriter_FindByAccountID_Call struct {
+	*mock.Call
+}
+
+// FindByAccountID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accountID uuid.UUID
+func (_e *MockISyncWriter_Expecter) FindByAccountID(ctx any, accountID any) *MockISyncWriter_FindByAccountID_Call {
+	return &MockISyncWriter_FindByAccountID_Call{Call: _e.mock.On("FindByAccountID", ctx, accountID)}
+}
+
+func (_c *MockISyncWriter_FindByAccountID_Call) Run(run func(ctx context.Context, accountID uuid.UUID)) *MockISyncWriter_FindByAccountID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockISyncWriter_FindByAccountID_Call) Return(sync1 *sync.Sync, err error) *MockISyncWriter_FindByAccountID_Call {
+	_c.Call.Return(sync1, err)
+	return _c
+}
+
+func (_c *MockISyncWriter_FindByAccountID_Call) RunAndReturn(run func(ctx context.Context, accountID uuid.UUID) (*sync.Sync, error)) *MockISyncWriter_FindByAccountID_Call {
+	_c.Call.Return(run)
+	return _c
+}

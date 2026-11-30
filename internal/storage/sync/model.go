@@ -12,8 +12,9 @@ import (
 type SyncType int16
 
 const (
-	SyncType_Unknown SyncType = 0
-	SyncType_Plaid   SyncType = 1
+	SyncType_Unknown    SyncType = 0
+	SyncType_Plaid      SyncType = 1
+	SyncType_FinanceKit SyncType = 2
 )
 
 // Sync represents a row in the syncs table.

@@ -17,26 +17,30 @@ import (
 var Preload = getPreloaders()
 
 type preloaders struct {
-	Account              accountPreloader
-	Budget               budgetPreloader
-	Category             categoryPreloader
-	PlaidAccountLink     plaidAccountLinkPreloader
-	PlaidItem            plaidItemPreloader
-	PlaidTransactionLink plaidTransactionLinkPreloader
-	Sync                 syncPreloader
-	Transaction          transactionPreloader
+	Account               accountPreloader
+	APIKey                apiKeyPreloader
+	Budget                budgetPreloader
+	Category              categoryPreloader
+	FinancekitAccountLink financekitAccountLinkPreloader
+	PlaidAccountLink      plaidAccountLinkPreloader
+	PlaidItem             plaidItemPreloader
+	PlaidTransactionLink  plaidTransactionLinkPreloader
+	Sync                  syncPreloader
+	Transaction           transactionPreloader
 }
 
 func getPreloaders() preloaders {
 	return preloaders{
-		Account:              buildAccountPreloader(),
-		Budget:               buildBudgetPreloader(),
-		Category:             buildCategoryPreloader(),
-		PlaidAccountLink:     buildPlaidAccountLinkPreloader(),
-		PlaidItem:            buildPlaidItemPreloader(),
-		PlaidTransactionLink: buildPlaidTransactionLinkPreloader(),
-		Sync:                 buildSyncPreloader(),
-		Transaction:          buildTransactionPreloader(),
+		Account:               buildAccountPreloader(),
+		APIKey:                buildAPIKeyPreloader(),
+		Budget:                buildBudgetPreloader(),
+		Category:              buildCategoryPreloader(),
+		FinancekitAccountLink: buildFinancekitAccountLinkPreloader(),
+		PlaidAccountLink:      buildPlaidAccountLinkPreloader(),
+		PlaidItem:             buildPlaidItemPreloader(),
+		PlaidTransactionLink:  buildPlaidTransactionLinkPreloader(),
+		Sync:                  buildSyncPreloader(),
+		Transaction:           buildTransactionPreloader(),
 	}
 }
 
@@ -47,26 +51,30 @@ var (
 )
 
 type thenLoaders[Q orm.Loadable] struct {
-	Account              accountThenLoader[Q]
-	Budget               budgetThenLoader[Q]
-	Category             categoryThenLoader[Q]
-	PlaidAccountLink     plaidAccountLinkThenLoader[Q]
-	PlaidItem            plaidItemThenLoader[Q]
-	PlaidTransactionLink plaidTransactionLinkThenLoader[Q]
-	Sync                 syncThenLoader[Q]
-	Transaction          transactionThenLoader[Q]
+	Account               accountThenLoader[Q]
+	APIKey                apiKeyThenLoader[Q]
+	Budget                budgetThenLoader[Q]
+	Category              categoryThenLoader[Q]
+	FinancekitAccountLink financekitAccountLinkThenLoader[Q]
+	PlaidAccountLink      plaidAccountLinkThenLoader[Q]
+	PlaidItem             plaidItemThenLoader[Q]
+	PlaidTransactionLink  plaidTransactionLinkThenLoader[Q]
+	Sync                  syncThenLoader[Q]
+	Transaction           transactionThenLoader[Q]
 }
 
 func getThenLoaders[Q orm.Loadable]() thenLoaders[Q] {
 	return thenLoaders[Q]{
-		Account:              buildAccountThenLoader[Q](),
-		Budget:               buildBudgetThenLoader[Q](),
-		Category:             buildCategoryThenLoader[Q](),
-		PlaidAccountLink:     buildPlaidAccountLinkThenLoader[Q](),
-		PlaidItem:            buildPlaidItemThenLoader[Q](),
-		PlaidTransactionLink: buildPlaidTransactionLinkThenLoader[Q](),
-		Sync:                 buildSyncThenLoader[Q](),
-		Transaction:          buildTransactionThenLoader[Q](),
+		Account:               buildAccountThenLoader[Q](),
+		APIKey:                buildAPIKeyThenLoader[Q](),
+		Budget:                buildBudgetThenLoader[Q](),
+		Category:              buildCategoryThenLoader[Q](),
+		FinancekitAccountLink: buildFinancekitAccountLinkThenLoader[Q](),
+		PlaidAccountLink:      buildPlaidAccountLinkThenLoader[Q](),
+		PlaidItem:             buildPlaidItemThenLoader[Q](),
+		PlaidTransactionLink:  buildPlaidTransactionLinkThenLoader[Q](),
+		Sync:                  buildSyncThenLoader[Q](),
+		Transaction:           buildTransactionThenLoader[Q](),
 	}
 }
 
