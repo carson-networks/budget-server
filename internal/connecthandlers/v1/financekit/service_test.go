@@ -8,13 +8,37 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/gofrs/uuid/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/carson-networks/budget-server/internal/auth"
 	financekit "github.com/carson-networks/budget-server/internal/connecthandlers/gen/financekit/v1"
+	"github.com/carson-networks/budget-server/internal/version"
 )
 
-func TestService_EveryRPCIsUnimplemented(t *testing.T) {
+func TestService_GetStatus(t *testing.T) {
+	svc := &Service{}
+
+	t.Run("missing key info returns unauthenticated", func(t *testing.T) {
+		_, err := svc.GetStatus(context.Background(), &financekit.GetStatusRequest{})
+		require.Error(t, err)
+		assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+	})
+
+	t.Run("authenticated context returns key name and server version", func(t *testing.T) {
+		ctx := auth.WithKeyInfo(context.Background(), auth.KeyInfo{
+			ID:   uuid.Must(uuid.NewV4()),
+			Name: "Carson's iPhone",
+		})
+		res, err := svc.GetStatus(ctx, &financekit.GetStatusRequest{})
+		require.NoError(t, err)
+		assert.Equal(t, "Carson's iPhone", res.GetKeyName())
+		assert.Equal(t, version.Version, res.GetServerVersion())
+	})
+}
+
+func TestService_RemainingRPCsAreUnimplemented(t *testing.T) {
 	connectServer := connect.NewServer()
 	financekit.RegisterFinanceKitServiceHandler(connectServer, &Service{})
 	mux := http.NewServeMux()
@@ -29,21 +53,12 @@ func TestService_EveryRPCIsUnimplemented(t *testing.T) {
 		call func() error
 	}{
 		{
-			name: "GetStatus",
-			call: func() error {
-				_, err := client.GetStatus(ctx, &financekit.GetStatusRequest{})
-				return err
-			},
-		},
-
-		{
 			name: "ListAccounts",
 			call: func() error {
 				_, err := client.ListAccounts(ctx, &financekit.ListAccountsRequest{})
 				return err
 			},
 		},
-
 		{
 			name: "LinkAccount",
 			call: func() error {
@@ -51,7 +66,6 @@ func TestService_EveryRPCIsUnimplemented(t *testing.T) {
 				return err
 			},
 		},
-
 		{
 			name: "UnlinkAccount",
 			call: func() error {
@@ -59,7 +73,6 @@ func TestService_EveryRPCIsUnimplemented(t *testing.T) {
 				return err
 			},
 		},
-
 		{
 			name: "PushChanges",
 			call: func() error {

@@ -13,6 +13,7 @@ packages:
       IBudgetWriter:
       IPlaidWriter:
       ISyncWriter:
+      IAPIKeyWriter:
   github.com/carson-networks/budget-server/internal/operator:
     interfaces:
       IStorage:

@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/sirupsen/logrus"
 
+	"github.com/carson-networks/budget-server/internal/auth"
 	account "github.com/carson-networks/budget-server/internal/connecthandlers/gen/account/v1"
 	budget "github.com/carson-networks/budget-server/internal/connecthandlers/gen/budget/v1"
 	category "github.com/carson-networks/budget-server/internal/connecthandlers/gen/category/v1"
@@ -34,10 +35,11 @@ type ConnectServer struct {
 	Operator     *operator.OperatorDelegator
 	PlaidClient  *plaidclient.Client
 	Orchestrator *budgetsync.Orchestrator
+	AuthStore    auth.Store
 }
 
-// Serve starts the Connect HTTP server until it exits.
-func (c *ConnectServer) Serve() {
+// Handler builds the HTTP handler with all Connect services mounted.
+func (c *ConnectServer) Handler() http.Handler {
 	deps := connecthandlers.Deps{
 		Storage:      c.Storage,
 		Operator:     c.Operator,
@@ -58,12 +60,25 @@ func (c *ConnectServer) Serve() {
 	category.RegisterCategoryServiceHandler(connectServer, categorySvc)
 	budget.RegisterBudgetServiceHandler(connectServer, budgetSvc)
 	plaid.RegisterPlaidServiceHandler(connectServer, plaidSvc)
-	financekit.RegisterFinanceKitServiceHandler(connectServer, financeKitSvc)
+
+	authStore := c.AuthStore
+	if authStore == nil {
+		authStore = auth.NewStorageStore(c.Storage)
+	}
+	// Apply bearer auth only to FinanceKitService; existing web services stay unwrapped.
+	financeKitServer := connect.NewServer(auth.NewAuthInterceptor(authStore, c.Logger, time.Now))
+	financekit.RegisterFinanceKitServiceHandler(financeKitServer, financeKitSvc)
 
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, connectServer)
+	connecthttp.Mount(mux, financeKitServer)
 
-	handler := LoggingMiddleware(c.Logger)(mux)
+	return LoggingMiddleware(c.Logger)(mux)
+}
+
+// Serve starts the Connect HTTP server until it exits.
+func (c *ConnectServer) Serve() {
+	handler := c.Handler()
 	server := http.Server{
 		Addr:              ":" + c.Port,
 		Handler:           handler,

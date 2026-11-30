@@ -2,8 +2,10 @@ package storage
 
 import (
 	"context"
+	"time"
 
 	"github.com/carson-networks/budget-server/internal/storage/account"
+	apikeystore "github.com/carson-networks/budget-server/internal/storage/apikey"
 	"github.com/carson-networks/budget-server/internal/storage/budget"
 	"github.com/carson-networks/budget-server/internal/storage/category"
 	plaidstore "github.com/carson-networks/budget-server/internal/storage/plaid"
@@ -63,6 +65,16 @@ type IPlaidWriter interface {
 	ListAccountLinksByItemID(ctx context.Context, itemID uuid.UUID) ([]*plaidstore.AccountLink, error)
 }
 
+// IAPIKeyWriter defines the API key write operations.
+type IAPIKeyWriter interface {
+	FindByID(ctx context.Context, id uuid.UUID) (*apikeystore.APIKey, error)
+	FindByHash(ctx context.Context, keyHash []byte) (*apikeystore.APIKey, error)
+	List(ctx context.Context) ([]*apikeystore.APIKey, error)
+	Create(ctx context.Context, create *apikeystore.APIKeyCreate) (*apikeystore.APIKey, error)
+	Revoke(ctx context.Context, id uuid.UUID, revokedAt time.Time) error
+	TouchLastUsed(ctx context.Context, id uuid.UUID, usedAt time.Time, minInterval time.Duration) error
+}
+
 // txRunner is the minimal interface for transaction commit/rollback.
 // bob.Tx satisfies this interface. Used to allow mocking in tests.
 type txRunner interface {
@@ -78,6 +90,7 @@ type Writer struct {
 	Budget      IBudgetWriter
 	Plaid       IPlaidWriter
 	Sync        ISyncWriter
+	APIKeys     IAPIKeyWriter
 }
 
 func NewWriter(tx bob.Tx) Writer {
@@ -89,6 +102,7 @@ func NewWriter(tx bob.Tx) Writer {
 		Budget:      budget.NewWriter(tx),
 		Plaid:       plaidstore.NewWriter(tx),
 		Sync:        syncstore.NewWriter(tx),
+		APIKeys:     apikeystore.NewWriter(tx),
 	}
 }
 
@@ -99,6 +113,7 @@ func NewWriterForTest() *Writer {
 	mockBudget := &MockIBudgetWriter{}
 	mockPlaid := &MockIPlaidWriter{}
 	mockSync := &MockISyncWriter{}
+	mockAPIKeys := &MockIAPIKeyWriter{}
 	return &Writer{
 		Account:     mockAccount,
 		Transaction: mockTxn,
@@ -106,6 +121,7 @@ func NewWriterForTest() *Writer {
 		Budget:      mockBudget,
 		Plaid:       mockPlaid,
 		Sync:        mockSync,
+		APIKeys:     mockAPIKeys,
 	}
 }
 
