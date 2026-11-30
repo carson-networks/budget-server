@@ -18,6 +18,7 @@ var (
 
 func Where[Q psql.Filterable]() struct {
 	Accounts              accountWhere[Q]
+	APIKeys               apiKeyWhere[Q]
 	Budgets               budgetWhere[Q]
 	Categories            categoryWhere[Q]
 	PlaidAccountLinks     plaidAccountLinkWhere[Q]
@@ -28,6 +29,7 @@ func Where[Q psql.Filterable]() struct {
 } {
 	return struct {
 		Accounts              accountWhere[Q]
+		APIKeys               apiKeyWhere[Q]
 		Budgets               budgetWhere[Q]
 		Categories            categoryWhere[Q]
 		PlaidAccountLinks     plaidAccountLinkWhere[Q]
@@ -37,6 +39,7 @@ func Where[Q psql.Filterable]() struct {
 		Transactions          transactionWhere[Q]
 	}{
 		Accounts:              buildAccountWhere[Q](Accounts.Columns),
+		APIKeys:               buildAPIKeyWhere[Q](APIKeys.Columns),
 		Budgets:               buildBudgetWhere[Q](Budgets.Columns),
 		Categories:            buildCategoryWhere[Q](Categories.Columns),
 		PlaidAccountLinks:     buildPlaidAccountLinkWhere[Q](PlaidAccountLinks.Columns),

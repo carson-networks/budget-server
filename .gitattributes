@@ -1,0 +1,3 @@
+*.bob.go linguist-generated=true
+internal/connecthandlers/gen/** linguist-generated=true
+mock_*.go linguist-generated=true

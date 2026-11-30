@@ -2,6 +2,7 @@ package storage
 
 import (
 	"github.com/carson-networks/budget-server/internal/storage/account"
+	apikeystore "github.com/carson-networks/budget-server/internal/storage/apikey"
 	"github.com/carson-networks/budget-server/internal/storage/budget"
 	"github.com/carson-networks/budget-server/internal/storage/category"
 	plaidstore "github.com/carson-networks/budget-server/internal/storage/plaid"
@@ -17,6 +18,7 @@ type Reader struct {
 	Budgets      *budget.Reader
 	Plaid        *plaidstore.Reader
 	Sync         *syncstore.Reader
+	APIKeys      *apikeystore.Reader
 }
 
 func NewReader(exec bob.Executor) *Reader {
@@ -27,5 +29,6 @@ func NewReader(exec bob.Executor) *Reader {
 		Budgets:      budget.NewReader(exec),
 		Plaid:        plaidstore.NewReader(exec),
 		Sync:         syncstore.NewReader(exec),
+		APIKeys:      apikeystore.NewReader(exec),
 	}
 }

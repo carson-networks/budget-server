@@ -1,0 +1,7 @@
+name: "CodeQL Config"
+
+paths-ignore:
+  - "**/*.bob.go"
+  - "internal/connecthandlers/gen/**"
+  - "**/mock_*.go"
+  - "vendor/**"
