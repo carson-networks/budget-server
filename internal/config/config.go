@@ -16,7 +16,7 @@ type Config struct {
 	PlaidEnv         string // "sandbox", or "production"
 }
 
-func ProcessPostgresEnvironmentVariables() *Config {
+func ProcessEnvironmentVariables() (*Config, error) {
 	// In all cases the default behavior should be for the docker compose setup
 	env := Config{
 		PostgresAddress:  "localhost",
@@ -26,31 +26,34 @@ func ProcessPostgresEnvironmentVariables() *Config {
 		PostgresPassword: "testpassword",
 	}
 
-	if v := os.Getenv("POSTGRES_ADDRESS"); len(v) != 0 {
-		env.PostgresAddress = v
-	}
-	if v := os.Getenv("POSTGRES_PORT"); len(v) != 0 {
-		env.PostgresPort = v
-	}
-	if v := os.Getenv("POSTGRES_DB"); len(v) != 0 {
-		env.PostgresDB = v
-	}
-	if v := os.Getenv("POSTGRES_USERNAME"); len(v) != 0 {
-		env.PostgresUsername = v
-	}
-	if v := os.Getenv("POSTGRES_PASSWORD"); len(v) != 0 {
-		env.PostgresPassword = v
-	}
-
-	return &env
-}
-
-func ProcessEnvironmentVariables() (*Config, error) {
-	env := ProcessPostgresEnvironmentVariables()
-
+	envPostgresAddress := os.Getenv("POSTGRES_ADDRESS")
+	envPostgresPort := os.Getenv("POSTGRES_PORT")
+	envPostgresDB := os.Getenv("POSTGRES_DB")
+	envPostgresUsername := os.Getenv("POSTGRES_USERNAME")
+	envPostgresPassword := os.Getenv("POSTGRES_PASSWORD")
 	envPlaidClientID := os.Getenv("PLAID_CLIENT_ID")
 	envPlaidSecret := os.Getenv("PLAID_SECRET")
 	envPlaidEnv := os.Getenv("PLAID_ENVIRONMENT")
+
+	if len(envPostgresAddress) != 0 {
+		env.PostgresAddress = envPostgresAddress
+	}
+
+	if len(envPostgresPort) != 0 {
+		env.PostgresPort = envPostgresPort
+	}
+
+	if len(envPostgresDB) != 0 {
+		env.PostgresDB = envPostgresDB
+	}
+
+	if len(envPostgresUsername) != 0 {
+		env.PostgresUsername = envPostgresUsername
+	}
+
+	if len(envPostgresPassword) != 0 {
+		env.PostgresPassword = envPostgresPassword
+	}
 
 	if len(envPlaidClientID) != 0 {
 		env.PlaidClientID = envPlaidClientID
@@ -70,5 +73,5 @@ func ProcessEnvironmentVariables() (*Config, error) {
 		return nil, fmt.Errorf("PLAID_CLIENT_ID and PLAID_SECRET must both be set")
 	}
 
-	return env, nil
+	return &env, nil
 }
