@@ -28,11 +28,11 @@ func TestService_GetStatus_Authenticated(t *testing.T) {
 	svc := &Service{}
 	ctx := auth.WithKeyInfo(context.Background(), auth.KeyInfo{
 		ID:   uuid.Must(uuid.NewV4()),
-		Name: "Carson's iPhone",
+		Name: "Test iPhone",
 	})
 	res, err := svc.GetStatus(ctx, &financekit.GetStatusRequest{})
 	require.NoError(t, err)
-	assert.Equal(t, "Carson's iPhone", res.GetKeyName())
+	assert.Equal(t, "Test iPhone", res.GetKeyName())
 	assert.Equal(t, version.Version, res.GetServerVersion())
 }
 

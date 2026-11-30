@@ -86,7 +86,7 @@ func TestAuthInterceptor_RejectsInvalidAuth(t *testing.T) {
 				keysByHash: map[string]*apikeystore.APIKey{
 					string(activeHash): {
 						ID:        uuid.Must(uuid.NewV4()),
-						Name:      "Carson's iPhone",
+						Name:      "Test iPhone",
 						CreatedAt: now.Add(-24 * time.Hour),
 					},
 					string(revokedHash): {
@@ -165,7 +165,7 @@ func TestAuthInterceptor_ValidKeyAndLastUsedThrottling(t *testing.T) {
 				keysByHash: map[string]*apikeystore.APIKey{
 					string(activeHash): {
 						ID:         activeID,
-						Name:       "Carson's iPhone",
+						Name:       "Test iPhone",
 						CreatedAt:  now.Add(-24 * time.Hour),
 						LastUsedAt: tc.lastUsed,
 					},
@@ -180,7 +180,7 @@ func TestAuthInterceptor_ValidKeyAndLastUsedThrottling(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, gotOK)
 			assert.Equal(t, activeID, gotInfo.ID)
-			assert.Equal(t, "Carson's iPhone", gotInfo.Name)
+			assert.Equal(t, "Test iPhone", gotInfo.Name)
 			assert.Equal(t, tc.wantTouchCalls, store.touchCalls)
 			assert.Equal(t, tc.wantLastTouched, store.lastTouched)
 		})
@@ -196,7 +196,7 @@ func TestAuthInterceptor_TouchErrorDoesNotFailRequest(t *testing.T) {
 		keysByHash: map[string]*apikeystore.APIKey{
 			string(activeHash): {
 				ID:        uuid.Must(uuid.NewV4()),
-				Name:      "Carson's iPhone",
+				Name:      "Test iPhone",
 				CreatedAt: now.Add(-24 * time.Hour),
 			},
 		},
