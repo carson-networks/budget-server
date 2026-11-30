@@ -1,8 +1,6 @@
 package financekit
 
 import (
-	"time"
-
 	"github.com/gofrs/uuid/v5"
 )
 
@@ -11,6 +9,4 @@ type AccountLink struct {
 	AccountID           uuid.UUID
 	APIKeyID            uuid.UUID
 	InstitutionName     string
-	ResyncStartedAt     *time.Time
-	CreatedAt           time.Time
 }

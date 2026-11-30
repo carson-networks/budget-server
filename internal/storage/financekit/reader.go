@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
 
 	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
@@ -57,17 +56,11 @@ func (r *Reader) ListAllAccountLinks(ctx context.Context) ([]*AccountLink, error
 }
 
 func bobAccountLinkToModel(row *bobgen.FinancekitAccountLink) *AccountLink {
-	var resyncStartedAt *time.Time
-	if v, ok := row.ResyncStartedAt.Get(); ok {
-		resyncStartedAt = &v
-	}
 	return &AccountLink{
 		FinanceKitAccountID: row.FinancekitAccountID,
 		AccountID:           row.AccountID,
 		APIKeyID:            row.APIKeyID,
 		InstitutionName:     row.InstitutionName,
-		ResyncStartedAt:     resyncStartedAt,
-		CreatedAt:           row.CreatedAt,
 	}
 }
 
