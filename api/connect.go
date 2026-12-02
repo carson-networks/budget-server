@@ -10,6 +10,7 @@ import (
 
 	"github.com/carson-networks/budget-server/internal/auth"
 	account "github.com/carson-networks/budget-server/internal/connecthandlers/gen/account/v1"
+	apikey "github.com/carson-networks/budget-server/internal/connecthandlers/gen/apikey/v1"
 	budget "github.com/carson-networks/budget-server/internal/connecthandlers/gen/budget/v1"
 	category "github.com/carson-networks/budget-server/internal/connecthandlers/gen/category/v1"
 	financekit "github.com/carson-networks/budget-server/internal/connecthandlers/gen/financekit/v1"
@@ -17,6 +18,7 @@ import (
 	transaction "github.com/carson-networks/budget-server/internal/connecthandlers/gen/transaction/v1"
 	"github.com/carson-networks/budget-server/internal/connecthandlers/v1"
 	v1Account "github.com/carson-networks/budget-server/internal/connecthandlers/v1/account"
+	v1APIKey "github.com/carson-networks/budget-server/internal/connecthandlers/v1/apikey"
 	v1Budget "github.com/carson-networks/budget-server/internal/connecthandlers/v1/budget"
 	v1Category "github.com/carson-networks/budget-server/internal/connecthandlers/v1/category"
 	v1FinanceKit "github.com/carson-networks/budget-server/internal/connecthandlers/v1/financekit"
@@ -52,6 +54,7 @@ func (c *ConnectServer) Handler() http.Handler {
 	categorySvc := &v1Category.Service{Deps: deps}
 	budgetSvc := &v1Budget.Service{Deps: deps}
 	plaidSvc := &v1Plaid.Service{Deps: deps}
+	apiKeySvc := &v1APIKey.Service{Deps: deps}
 	financeKitSvc := &v1FinanceKit.Service{Deps: deps}
 
 	connectServer := connect.NewServer()
@@ -60,6 +63,7 @@ func (c *ConnectServer) Handler() http.Handler {
 	category.RegisterCategoryServiceHandler(connectServer, categorySvc)
 	budget.RegisterBudgetServiceHandler(connectServer, budgetSvc)
 	plaid.RegisterPlaidServiceHandler(connectServer, plaidSvc)
+	apikey.RegisterAPIKeyServiceHandler(connectServer, apiKeySvc)
 
 	// Apply bearer auth only to FinanceKitService; existing web services stay unwrapped.
 	financeKitServer := connect.NewServer(NewAuthInterceptor(c.AuthStore, c.Logger, time.Now))
