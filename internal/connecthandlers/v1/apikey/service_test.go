@@ -5,10 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/gofrs/uuid/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -260,4 +263,42 @@ func TestService_RevokeAPIKey_StoreError(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInternal, connect.CodeOf(err))
+}
+
+func TestService_RPC_RoundTrip(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	svc := &Service{
+		Store: newFakeStore(now),
+		Now:   func() time.Time { return now },
+	}
+
+	connectServer := connect.NewServer()
+	apikey.RegisterAPIKeyServiceHandler(connectServer, svc)
+	mux := http.NewServeMux()
+	connecthttp.Mount(mux, connectServer)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	client := apikey.NewAPIKeyServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL)))
+
+	ctx := context.Background()
+	createRes, err := client.CreateAPIKey(ctx, &apikey.CreateAPIKeyRequest{Name: "Test iPhone"})
+	require.NoError(t, err)
+	require.NotNil(t, createRes.GetApiKey())
+	assert.Equal(t, "Test iPhone", createRes.GetApiKey().GetName())
+	assert.NotEmpty(t, createRes.GetToken())
+
+	listRes, err := client.ListAPIKeys(ctx, &apikey.ListAPIKeysRequest{})
+	require.NoError(t, err)
+	require.Len(t, listRes.GetApiKeys(), 1)
+	assert.Equal(t, createRes.GetApiKey().GetId(), listRes.GetApiKeys()[0].GetId())
+	assert.Nil(t, listRes.GetApiKeys()[0].GetRevokedAt())
+
+	_, err = client.RevokeAPIKey(ctx, &apikey.RevokeAPIKeyRequest{Id: createRes.GetApiKey().GetId()})
+	require.NoError(t, err)
+
+	listRes, err = client.ListAPIKeys(ctx, &apikey.ListAPIKeysRequest{})
+	require.NoError(t, err)
+	require.Len(t, listRes.GetApiKeys(), 1)
+	require.NotNil(t, listRes.GetApiKeys()[0].GetRevokedAt())
+	assert.Equal(t, now, listRes.GetApiKeys()[0].GetRevokedAt().AsTime())
 }
