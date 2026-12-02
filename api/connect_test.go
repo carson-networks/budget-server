@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	account "github.com/carson-networks/budget-server/internal/connecthandlers/gen/account/v1"
+	apikey "github.com/carson-networks/budget-server/internal/connecthandlers/gen/apikey/v1"
 	budget "github.com/carson-networks/budget-server/internal/connecthandlers/gen/budget/v1"
 	category "github.com/carson-networks/budget-server/internal/connecthandlers/gen/category/v1"
 	financekit "github.com/carson-networks/budget-server/internal/connecthandlers/gen/financekit/v1"
@@ -39,6 +40,7 @@ func TestConnectServer_AuthRouting(t *testing.T) {
 	categoryClient := category.NewCategoryServiceClient(baseClient)
 	budgetClient := budget.NewBudgetServiceClient(baseClient)
 	plaidClient := plaid.NewPlaidServiceClient(baseClient)
+	apiKeyClient := apikey.NewAPIKeyServiceClient(baseClient)
 	financeKitClient := financekit.NewFinanceKitServiceClient(baseClient)
 
 	for _, tc := range []struct {
@@ -90,6 +92,14 @@ func TestConnectServer_AuthRouting(t *testing.T) {
 			name: "PlaidService does not require auth",
 			call: func() error {
 				_, err := plaidClient.ExchangeToken(ctx, &plaid.ExchangeTokenRequest{})
+				return err
+			},
+			wantCode: connect.CodeInvalidArgument,
+		},
+		{
+			name: "APIKeyService does not require auth",
+			call: func() error {
+				_, err := apiKeyClient.RevokeAPIKey(ctx, &apikey.RevokeAPIKeyRequest{})
 				return err
 			},
 			wantCode: connect.CodeInvalidArgument,
