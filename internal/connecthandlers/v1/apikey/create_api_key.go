@@ -7,7 +7,7 @@ import (
 	"connectrpc.com/connect/v2"
 
 	apikey "github.com/carson-networks/budget-server/internal/connecthandlers/gen/apikey/v1"
-	apikeystore "github.com/carson-networks/budget-server/internal/storage/apikey"
+	"github.com/carson-networks/budget-server/internal/operator/actions"
 )
 
 func (s *Service) CreateAPIKey(ctx context.Context, req *apikey.CreateAPIKeyRequest) (*apikey.CreateAPIKeyResponse, error) {
@@ -21,16 +21,16 @@ func (s *Service) CreateAPIKey(ctx context.Context, req *apikey.CreateAPIKeyRequ
 		return nil, connect.NewError(connect.CodeInternal, "failed to generate API key")
 	}
 
-	created, err := s.store().Create(ctx, &apikeystore.APIKeyCreate{
+	action := &actions.CreateAPIKey{
 		Name:    name,
 		KeyHash: keyHash,
-	})
-	if err != nil {
+	}
+	if err := s.Operator.Process(ctx, action); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "failed to create API key")
 	}
 
 	return &apikey.CreateAPIKeyResponse{
-		ApiKey: toProtoAPIKey(created),
+		ApiKey: toProtoAPIKey(action.Created),
 		Token:  token,
 	}, nil
 }

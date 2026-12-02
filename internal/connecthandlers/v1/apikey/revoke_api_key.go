@@ -9,6 +9,7 @@ import (
 	"github.com/gofrs/uuid/v5"
 
 	apikey "github.com/carson-networks/budget-server/internal/connecthandlers/gen/apikey/v1"
+	"github.com/carson-networks/budget-server/internal/operator/actions"
 )
 
 func (s *Service) RevokeAPIKey(ctx context.Context, req *apikey.RevokeAPIKeyRequest) (*apikey.RevokeAPIKeyResponse, error) {
@@ -17,11 +18,15 @@ func (s *Service) RevokeAPIKey(ctx context.Context, req *apikey.RevokeAPIKeyRequ
 		return nil, connect.NewError(connect.CodeInvalidArgument, "id must be a valid UUID")
 	}
 
-	if err := s.store().Revoke(ctx, id, s.now()); err != nil {
+	action := &actions.RevokeAPIKey{
+		ID:        id,
+		RevokedAt: s.now(),
+	}
+	if err := s.Operator.Process(ctx, action); err != nil {
 		switch {
-		case errors.Is(err, ErrNotFound):
+		case errors.Is(err, actions.ErrAPIKeyNotFound):
 			return nil, connect.NewError(connect.CodeNotFound, err.Error())
-		case errors.Is(err, ErrAlreadyRevoked):
+		case errors.Is(err, actions.ErrAPIKeyAlreadyRevoked):
 			return nil, connect.NewError(connect.CodeFailedPrecondition, err.Error())
 		default:
 			return nil, connect.NewError(connect.CodeInternal, "failed to revoke API key")
