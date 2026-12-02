@@ -1,8 +1,6 @@
 package v1APIKey
 
 import (
-	"time"
-
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/carson-networks/budget-server/internal/auth"
@@ -14,16 +12,8 @@ import (
 // Service implements apikey.v1.APIKeyService.
 type Service struct {
 	connecthandlers.Deps
-	Now         func() time.Time
 	GenerateKey func() (string, []byte, error)
 	apikey.UnimplementedAPIKeyServiceHandler
-}
-
-func (s *Service) now() time.Time {
-	if s.Now != nil {
-		return s.Now().UTC()
-	}
-	return time.Now().UTC()
 }
 
 func (s *Service) generateKey() (string, []byte, error) {

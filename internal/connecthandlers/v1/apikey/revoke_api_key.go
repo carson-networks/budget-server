@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/gofrs/uuid/v5"
@@ -20,7 +21,7 @@ func (s *Service) RevokeAPIKey(ctx context.Context, req *apikey.RevokeAPIKeyRequ
 
 	action := &actions.RevokeAPIKey{
 		ID:        id,
-		RevokedAt: s.now(),
+		RevokedAt: time.Now().UTC(),
 	}
 	if err := s.Operator.Process(ctx, action); err != nil {
 		switch {

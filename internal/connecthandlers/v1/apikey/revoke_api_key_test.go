@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -22,21 +23,19 @@ import (
 )
 
 func TestRevokeAPIKey_Success(t *testing.T) {
-	id := uuid.Must(uuid.NewV4())
-	revokeAt := time.Date(2026, 12, 1, 11, 0, 0, 0, time.UTC)
+	synctest.Test(t, func(t *testing.T) {
+		id := uuid.Must(uuid.NewV4())
 
-	mockOp := operator.NewMockIProcessor(t)
-	mockOp.EXPECT().Process(mock.Anything, &actions.RevokeAPIKey{
-		ID:        id,
-		RevokedAt: revokeAt,
-	}).Return(nil).Once()
+		mockOp := operator.NewMockIProcessor(t)
+		mockOp.EXPECT().Process(mock.Anything, &actions.RevokeAPIKey{
+			ID:        id,
+			RevokedAt: time.Now().UTC(),
+		}).Return(nil).Once()
 
-	svc := &Service{
-		Deps: connecthandlers.Deps{Operator: mockOp},
-		Now:  func() time.Time { return revokeAt },
-	}
-	_, err := svc.RevokeAPIKey(context.Background(), &apikey.RevokeAPIKeyRequest{Id: id.String()})
-	require.NoError(t, err)
+		svc := &Service{Deps: connecthandlers.Deps{Operator: mockOp}}
+		_, err := svc.RevokeAPIKey(context.Background(), &apikey.RevokeAPIKeyRequest{Id: id.String()})
+		require.NoError(t, err)
+	})
 }
 
 func TestRevokeAPIKey_ValidationErrors(t *testing.T) {
@@ -83,18 +82,13 @@ func TestRevokeAPIKey_MapsActionErrors(t *testing.T) {
 
 func TestRevokeAPIKey_RPC(t *testing.T) {
 	id := uuid.Must(uuid.NewV4())
-	revokeAt := time.Date(2026, 12, 1, 11, 0, 0, 0, time.UTC)
 
 	mockOp := operator.NewMockIProcessor(t)
-	mockOp.EXPECT().Process(mock.Anything, &actions.RevokeAPIKey{
-		ID:        id,
-		RevokedAt: revokeAt,
-	}).Return(nil).Once()
+	mockOp.EXPECT().Process(mock.Anything, mock.MatchedBy(func(a *actions.RevokeAPIKey) bool {
+		return a.ID == id && !a.RevokedAt.IsZero()
+	})).Return(nil).Once()
 
-	svc := &Service{
-		Deps: connecthandlers.Deps{Operator: mockOp},
-		Now:  func() time.Time { return revokeAt },
-	}
+	svc := &Service{Deps: connecthandlers.Deps{Operator: mockOp}}
 	connectServer := connect.NewServer()
 	apikey.RegisterAPIKeyServiceHandler(connectServer, svc)
 	mux := http.NewServeMux()
