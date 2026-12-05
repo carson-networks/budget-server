@@ -94,6 +94,38 @@ func (s *Service) PushChanges(ctx context.Context, req *financekit.PushChangesRe
 		nextToken = req.GetNextTransactionToken()
 	}
 
+	var balanceSnapshot *actions.FinanceKitBalanceSnapshot
+	if req.BalanceSnapshot != nil {
+		balanceSnapshot, err = parseBalanceSnapshot(req.BalanceSnapshot)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
+		}
+	}
+
+	var creditLimit *decimal.Decimal
+	if req.CreditLimit != nil {
+		limit, err := decimal.NewFromString(strings.TrimSpace(req.GetCreditLimit()))
+		if err != nil || limit.IsNegative() {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "credit_limit must be a non-negative decimal string")
+		}
+		creditLimit = &limit
+	}
+
+	var reconcile bool
+	var presentIDs []uuid.UUID
+	if req.Reconcile != nil {
+		reconcile = true
+		rawIDs := req.Reconcile.GetPresentTransactionIds()
+		presentIDs = make([]uuid.UUID, 0, len(rawIDs))
+		for _, rawID := range rawIDs {
+			id, err := uuid.FromString(strings.TrimSpace(rawID))
+			if err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, "present_transaction_ids must contain valid UUIDs")
+			}
+			presentIDs = append(presentIDs, id)
+		}
+	}
+
 	action := &actions.FinanceKitAddTransactions{
 		FinanceKitAccountID:   fkAccountID,
 		APIKeyID:              keyInfo.ID,
@@ -101,6 +133,10 @@ func (s *Service) PushChanges(ctx context.Context, req *financekit.PushChangesRe
 		NextTransactionToken:  nextToken,
 		Transactions:          txns,
 		DeletedTransactionIDs: deletedIDs,
+		BalanceSnapshot:       balanceSnapshot,
+		CreditLimit:           creditLimit,
+		Reconcile:             reconcile,
+		PresentTransactionIDs: presentIDs,
 	}
 	if err := s.Operator.Process(ctx, action); err != nil {
 		if errors.Is(err, actions.ErrFinanceKitLinkNotFound) {
@@ -113,6 +149,9 @@ func (s *Service) PushChanges(ctx context.Context, req *financekit.PushChangesRe
 		if errors.Is(err, actions.ErrFinanceKitSyncVersionConflict) {
 			return nil, connect.NewError(connect.CodeAborted, err.Error()).WithCause(err)
 		}
+		if errors.Is(err, actions.ErrFinanceKitCreditLimitOnCashAccount) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err.Error()).WithCause(err)
+		}
 		return nil, connect.NewError(connect.CodeInternal, err.Error()).WithCause(err)
 	}
 
@@ -122,5 +161,39 @@ func (s *Service) PushChanges(ctx context.Context, req *financekit.PushChangesRe
 		Deleted:     action.Deleted,
 		Unchanged:   action.Unchanged,
 		SyncVersion: action.SyncVersion,
+	}, nil
+}
+
+func parseBalanceSnapshot(snap *financekit.AccountBalanceSnapshot) (*actions.FinanceKitBalanceSnapshot, error) {
+	out := &actions.FinanceKitBalanceSnapshot{}
+	if snap.Available != nil {
+		entry, err := parseBalanceEntry(snap.Available)
+		if err != nil {
+			return nil, err
+		}
+		out.Available = entry
+	}
+	if snap.Booked != nil {
+		entry, err := parseBalanceEntry(snap.Booked)
+		if err != nil {
+			return nil, err
+		}
+		out.Booked = entry
+	}
+	return out, nil
+}
+
+func parseBalanceEntry(entry *financekit.BalanceEntry) (*actions.FinanceKitBalanceEntry, error) {
+	amount, err := decimal.NewFromString(strings.TrimSpace(entry.GetAmount()))
+	if err != nil || amount.IsNegative() {
+		return nil, errors.New("balance amount must be a non-negative decimal string")
+	}
+	if entry.GetAsOf() == nil {
+		return nil, errors.New("balance as_of is required")
+	}
+	return &actions.FinanceKitBalanceEntry{
+		Amount:   amount,
+		IsCredit: entry.GetIsCredit(),
+		AsOf:     entry.GetAsOf().AsTime(),
 	}, nil
 }

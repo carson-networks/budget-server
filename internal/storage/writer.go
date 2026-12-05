@@ -53,6 +53,7 @@ type IBudgetWriter interface {
 type ISyncWriter interface {
 	FindByAccountID(ctx context.Context, accountID uuid.UUID) (*syncstore.Sync, error)
 	Create(ctx context.Context, accountID uuid.UUID, syncType syncstore.SyncType) error
+	TouchLastSyncedAt(ctx context.Context, accountID uuid.UUID) error
 	Delete(ctx context.Context, accountID uuid.UUID) error
 }
 
@@ -67,6 +68,7 @@ type IFinanceKitWriter interface {
 	AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error)
 	DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error
 	FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*fkstore.TransactionLink, error)
+	ListTransactionLinksByAccountID(ctx context.Context, accountID uuid.UUID) ([]*fkstore.TransactionLink, error)
 	CreateTransactionLink(ctx context.Context, link *fkstore.TransactionLink) error
 	TouchTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error
 	DeleteTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error

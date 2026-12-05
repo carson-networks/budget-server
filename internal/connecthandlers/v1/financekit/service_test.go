@@ -543,3 +543,51 @@ func TestService_PushChanges_PendingAndDeletedIDs(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }
+
+func TestService_PushChanges_BalanceSnapshotCreditLimitAndReconcile(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	presentID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	ctx := authContext(keyID, "Test iPhone")
+	asOf := timestamppb.New(time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC))
+	limitStr := "7500.00"
+
+	mockOp := &operator.MockIProcessor{}
+	mockOp.On("Process", mock.Anything, mock.MatchedBy(func(a *actions.FinanceKitAddTransactions) bool {
+		return a.BalanceSnapshot != nil &&
+			a.BalanceSnapshot.Booked != nil &&
+			a.BalanceSnapshot.Booked.Amount.Equal(decimal.RequireFromString("250.00")) &&
+			!a.BalanceSnapshot.Booked.IsCredit &&
+			a.CreditLimit != nil &&
+			a.CreditLimit.Equal(decimal.RequireFromString("7500.00")) &&
+			a.Reconcile &&
+			len(a.PresentTransactionIDs) == 1 &&
+			a.PresentTransactionIDs[0] == presentID
+	})).Return(nil).Once()
+
+	svc := &Service{Deps: connecthandlers.Deps{Operator: mockOp}}
+	_, err := svc.PushChanges(ctx, &financekit.PushChangesRequest{
+		FinancekitAccountId: fkID.String(),
+		BalanceSnapshot: &financekit.AccountBalanceSnapshot{
+			Booked: &financekit.BalanceEntry{
+				Amount:   "250.00",
+				IsCredit: false,
+				AsOf:     asOf,
+			},
+		},
+		CreditLimit: &limitStr,
+		Reconcile: &financekit.ReconcileTransactions{
+			PresentTransactionIds: []string{presentID.String()},
+		},
+	})
+	require.NoError(t, err)
+
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitAddTransactions")).
+		Return(actions.ErrFinanceKitCreditLimitOnCashAccount).Once()
+	_, err = svc.PushChanges(ctx, &financekit.PushChangesRequest{
+		FinancekitAccountId: fkID.String(),
+		CreditLimit:         &limitStr,
+	})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}

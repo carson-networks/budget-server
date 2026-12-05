@@ -12,6 +12,7 @@ import (
 
 	"github.com/aarondl/opt/null"
 	"github.com/aarondl/opt/omit"
+	"github.com/aarondl/opt/omitnull"
 	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/psql"
@@ -28,10 +29,11 @@ import (
 
 // Sync is an object representing the database table.
 type Sync struct {
-	AccountID uuid.UUID `db:"account_id,pk" `
-	SyncType  int16     `db:"sync_type" `
-	CreatedAt time.Time `db:"created_at" `
-	UpdatedAt time.Time `db:"updated_at" `
+	AccountID    uuid.UUID           `db:"account_id,pk" `
+	SyncType     int16               `db:"sync_type" `
+	CreatedAt    time.Time           `db:"created_at" `
+	UpdatedAt    time.Time           `db:"updated_at" `
+	LastSyncedAt null.Val[time.Time] `db:"last_synced_at" `
 
 	R syncR `db:"-" `
 }
@@ -62,7 +64,7 @@ type syncRLoaded struct {
 
 func buildSyncColumns(tableName string) syncColumns {
 	columnsExpr := expr.NewColumnsExpr(
-		"account_id", "sync_type", "created_at", "updated_at",
+		"account_id", "sync_type", "created_at", "updated_at", "last_synced_at",
 	)
 
 	if tableName != "" {
@@ -70,22 +72,24 @@ func buildSyncColumns(tableName string) syncColumns {
 	}
 
 	return syncColumns{
-		ColumnsExpr: columnsExpr,
-		tableAlias:  tableName,
-		AccountID:   buildSyncColumn(tableName, "account_id"),
-		SyncType:    buildSyncColumn(tableName, "sync_type"),
-		CreatedAt:   buildSyncColumn(tableName, "created_at"),
-		UpdatedAt:   buildSyncColumn(tableName, "updated_at"),
+		ColumnsExpr:  columnsExpr,
+		tableAlias:   tableName,
+		AccountID:    buildSyncColumn(tableName, "account_id"),
+		SyncType:     buildSyncColumn(tableName, "sync_type"),
+		CreatedAt:    buildSyncColumn(tableName, "created_at"),
+		UpdatedAt:    buildSyncColumn(tableName, "updated_at"),
+		LastSyncedAt: buildSyncColumn(tableName, "last_synced_at"),
 	}
 }
 
 type syncColumns struct {
 	expr.ColumnsExpr
-	tableAlias string
-	AccountID  syncColumn
-	SyncType   syncColumn
-	CreatedAt  syncColumn
-	UpdatedAt  syncColumn
+	tableAlias   string
+	AccountID    syncColumn
+	SyncType     syncColumn
+	CreatedAt    syncColumn
+	UpdatedAt    syncColumn
+	LastSyncedAt syncColumn
 }
 
 // Alias returns the current table alias for the columns set.
@@ -131,14 +135,15 @@ func (c syncColumn) ShouldOmitParens() bool {
 // All values are optional, and do not have to be set
 // Generated columns are not included
 type SyncSetter struct {
-	AccountID omit.Val[uuid.UUID] `db:"account_id,pk" `
-	SyncType  omit.Val[int16]     `db:"sync_type" `
-	CreatedAt omit.Val[time.Time] `db:"created_at" `
-	UpdatedAt omit.Val[time.Time] `db:"updated_at" `
+	AccountID    omit.Val[uuid.UUID]     `db:"account_id,pk" `
+	SyncType     omit.Val[int16]         `db:"sync_type" `
+	CreatedAt    omit.Val[time.Time]     `db:"created_at" `
+	UpdatedAt    omit.Val[time.Time]     `db:"updated_at" `
+	LastSyncedAt omitnull.Val[time.Time] `db:"last_synced_at" `
 }
 
 func (s SyncSetter) SetColumns() []string {
-	vals := make([]string, 0, 4)
+	vals := make([]string, 0, 5)
 	if s.AccountID.IsValue() {
 		vals = append(vals, "account_id")
 	}
@@ -150,6 +155,9 @@ func (s SyncSetter) SetColumns() []string {
 	}
 	if s.UpdatedAt.IsValue() {
 		vals = append(vals, "updated_at")
+	}
+	if s.LastSyncedAt.IsValue() || s.LastSyncedAt.IsNull() {
+		vals = append(vals, "last_synced_at")
 	}
 	return vals
 }
@@ -166,6 +174,9 @@ func (s SyncSetter) Overwrite(t *Sync) {
 	}
 	if s.UpdatedAt.IsValue() {
 		t.UpdatedAt = s.UpdatedAt.MustGet()
+	}
+	if s.LastSyncedAt.IsValue() || s.LastSyncedAt.IsNull() {
+		t.LastSyncedAt = s.LastSyncedAt.MustGetNull()
 	}
 }
 
@@ -195,6 +206,11 @@ func (s *SyncSetter) Apply(q *dialect.InsertQuery) {
 				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
 			}
 			return psql.Arg(s.UpdatedAt.MustGet()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.LastSyncedAt.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.LastSyncedAt.MustGetNull()).WriteSQL(ctx, w, d, start)
 		}))
 }
 
@@ -203,7 +219,7 @@ func (s SyncSetter) UpdateMod() bob.Mod[*dialect.UpdateQuery] {
 }
 
 func (s SyncSetter) Expressions(prefix ...string) []bob.Expression {
-	exprs := make([]bob.Expression, 0, 4)
+	exprs := make([]bob.Expression, 0, 5)
 
 	if s.AccountID.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
@@ -233,6 +249,13 @@ func (s SyncSetter) Expressions(prefix ...string) []bob.Expression {
 		}})
 	}
 
+	if s.LastSyncedAt.IsValue() || s.LastSyncedAt.IsNull() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "last_synced_at")...),
+			psql.Arg(s.LastSyncedAt),
+		}})
+	}
+
 	return exprs
 }
 
@@ -243,7 +266,7 @@ func syncScanMapper(ctx context.Context, cols []string) (scan.BeforeFunc, func(a
 		idx int
 		dst func(o *Sync) any
 	}
-	targets := make([]target, 0, 4)
+	targets := make([]target, 0, 5)
 	for i, col := range cols {
 		switch col {
 		case "account_id":
@@ -254,6 +277,8 @@ func syncScanMapper(ctx context.Context, cols []string) (scan.BeforeFunc, func(a
 			targets = append(targets, target{i, func(o *Sync) any { return &o.CreatedAt }})
 		case "updated_at":
 			targets = append(targets, target{i, func(o *Sync) any { return &o.UpdatedAt }})
+		case "last_synced_at":
+			targets = append(targets, target{i, func(o *Sync) any { return &o.LastSyncedAt }})
 		}
 	}
 
@@ -605,12 +630,13 @@ func (sync0 *Sync) AttachAccount(ctx context.Context, exec bob.Executor, account
 }
 
 type syncWhere[Q psql.Filterable] struct {
-	cols      syncColumns
-	AccountID psql.WhereMod[Q, uuid.UUID]
-	SyncType  psql.WhereMod[Q, int16]
-	CreatedAt psql.WhereMod[Q, time.Time]
-	UpdatedAt psql.WhereMod[Q, time.Time]
-	R         syncWhereR[Q]
+	cols         syncColumns
+	AccountID    psql.WhereMod[Q, uuid.UUID]
+	SyncType     psql.WhereMod[Q, int16]
+	CreatedAt    psql.WhereMod[Q, time.Time]
+	UpdatedAt    psql.WhereMod[Q, time.Time]
+	LastSyncedAt psql.WhereNullMod[Q, time.Time]
+	R            syncWhereR[Q]
 }
 
 func (syncWhere[Q]) AliasedAs(alias string) syncWhere[Q] {
@@ -619,12 +645,13 @@ func (syncWhere[Q]) AliasedAs(alias string) syncWhere[Q] {
 
 func buildSyncWhere[Q psql.Filterable](cols syncColumns) syncWhere[Q] {
 	return syncWhere[Q]{
-		cols:      cols,
-		AccountID: psql.Where[Q, uuid.UUID](cols.AccountID.Expression),
-		SyncType:  psql.Where[Q, int16](cols.SyncType.Expression),
-		CreatedAt: psql.Where[Q, time.Time](cols.CreatedAt.Expression),
-		UpdatedAt: psql.Where[Q, time.Time](cols.UpdatedAt.Expression),
-		R:         syncWhereR[Q]{cols: cols},
+		cols:         cols,
+		AccountID:    psql.Where[Q, uuid.UUID](cols.AccountID.Expression),
+		SyncType:     psql.Where[Q, int16](cols.SyncType.Expression),
+		CreatedAt:    psql.Where[Q, time.Time](cols.CreatedAt.Expression),
+		UpdatedAt:    psql.Where[Q, time.Time](cols.UpdatedAt.Expression),
+		LastSyncedAt: psql.WhereNull[Q, time.Time](cols.LastSyncedAt.Expression),
+		R:            syncWhereR[Q]{cols: cols},
 	}
 }
 
@@ -653,10 +680,11 @@ func (w syncWhereR[Q]) HasAccount(filters ...bob.Mod[*dialect.SelectQuery]) mods
 // on a LEFT JOIN miss every column comes back NULL, so each field uses the
 // nullable version of the column type even when the column itself is NOT NULL.
 type syncPreloadBuf struct {
-	AccountID null.Val[uuid.UUID]
-	SyncType  null.Val[int16]
-	CreatedAt null.Val[time.Time]
-	UpdatedAt null.Val[time.Time]
+	AccountID    null.Val[uuid.UUID]
+	SyncType     null.Val[int16]
+	CreatedAt    null.Val[time.Time]
+	UpdatedAt    null.Val[time.Time]
+	LastSyncedAt null.Val[time.Time]
 }
 
 // syncScanMapperNullable maps the preloaded sync
@@ -671,7 +699,7 @@ func syncScanMapperNullable(prefix string) scan.Mapper[*Sync] {
 			idx int
 			dst func(b *syncPreloadBuf) any
 		}
-		targets := make([]target, 0, 4)
+		targets := make([]target, 0, 5)
 		for i, col := range cols {
 			name, ok := strings.CutPrefix(col, prefix)
 			if !ok {
@@ -686,6 +714,8 @@ func syncScanMapperNullable(prefix string) scan.Mapper[*Sync] {
 				targets = append(targets, target{i, func(b *syncPreloadBuf) any { return &b.CreatedAt }})
 			case "updated_at":
 				targets = append(targets, target{i, func(b *syncPreloadBuf) any { return &b.UpdatedAt }})
+			case "last_synced_at":
+				targets = append(targets, target{i, func(b *syncPreloadBuf) any { return &b.LastSyncedAt }})
 			}
 		}
 
@@ -711,7 +741,8 @@ func syncScanMapperNullable(prefix string) scan.Mapper[*Sync] {
 				if !(buf.AccountID.IsValue()) &&
 					!(buf.SyncType.IsValue()) &&
 					!(buf.CreatedAt.IsValue()) &&
-					!(buf.UpdatedAt.IsValue()) {
+					!(buf.UpdatedAt.IsValue()) &&
+					!(buf.LastSyncedAt.IsValue()) {
 					return nil, nil
 				}
 
@@ -728,6 +759,7 @@ func syncScanMapperNullable(prefix string) scan.Mapper[*Sync] {
 				if buf.UpdatedAt.IsValue() {
 					o.UpdatedAt = buf.UpdatedAt.MustGet()
 				}
+				o.LastSyncedAt = buf.LastSyncedAt
 				return o, nil
 			}
 	}

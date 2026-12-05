@@ -69,16 +69,29 @@ func (s *Service) ListAccounts(ctx context.Context, req *account.ListAccountsReq
 }
 
 func listAccountsResponse(result *storageaccount.AccountListResult, accounts []*storageaccount.Account, syncs []*syncstore.Sync) *account.ListAccountsResponse {
-	syncByAccountID := make(map[uuid.UUID]syncstore.SyncType, len(syncs))
+	syncByAccountID := make(map[uuid.UUID]*syncstore.Sync, len(syncs))
 	for _, s := range syncs {
-		syncByAccountID[s.AccountID] = s.SyncType
+		syncByAccountID[s.AccountID] = s
 	}
 
 	out := &account.ListAccountsResponse{
 		Accounts: make([]*account.Account, len(accounts)),
 	}
 	for i, acc := range accounts {
-		syncType, hasSync := syncByAccountID[acc.ID]
+		syncRow, hasSync := syncByAccountID[acc.ID]
+		var syncType syncstore.SyncType
+		var lastSyncedAt *timestamppb.Timestamp
+		if hasSync {
+			syncType = syncRow.SyncType
+			if syncRow.LastSyncedAt != nil {
+				lastSyncedAt = timestamppb.New(*syncRow.LastSyncedAt)
+			}
+		}
+		var creditLimit *string
+		if acc.CreditLimit != nil {
+			v := acc.CreditLimit.String()
+			creditLimit = &v
+		}
 		out.Accounts[i] = &account.Account{
 			Id:              acc.ID.String(),
 			Name:            acc.Name,
@@ -88,6 +101,8 @@ func listAccountsResponse(result *storageaccount.AccountListResult, accounts []*
 			StartingBalance: acc.StartingBalance.String(),
 			CreatedAt:       timestamppb.New(acc.CreatedAt),
 			Integration:     toConnectAccountIntegration(syncType, hasSync),
+			LastSyncedAt:    lastSyncedAt,
+			CreditLimit:     creditLimit,
 		}
 	}
 	if result != nil && result.NextCursor != nil {

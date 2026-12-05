@@ -51,6 +51,15 @@ var Syncs = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		LastSyncedAt: column{
+			Name:      "last_synced_at",
+			DBType:    "timestamp with time zone",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: syncIndexes{
 		SyncsPkey: index{
@@ -109,15 +118,16 @@ var Syncs = Table[
 }
 
 type syncColumns struct {
-	AccountID column
-	SyncType  column
-	CreatedAt column
-	UpdatedAt column
+	AccountID    column
+	SyncType     column
+	CreatedAt    column
+	UpdatedAt    column
+	LastSyncedAt column
 }
 
 func (c syncColumns) AsSlice() []column {
 	return []column{
-		c.AccountID, c.SyncType, c.CreatedAt, c.UpdatedAt,
+		c.AccountID, c.SyncType, c.CreatedAt, c.UpdatedAt, c.LastSyncedAt,
 	}
 }
 

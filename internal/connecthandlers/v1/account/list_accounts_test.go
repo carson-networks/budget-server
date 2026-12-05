@@ -60,3 +60,31 @@ func TestListAccountsResponse_ReportsAllThreeIntegrations(t *testing.T) {
 	assert.Equal(t, account.AccountIntegration_ACCOUNT_INTEGRATION_PLAID, res.Accounts[1].GetIntegration())
 	assert.Equal(t, account.AccountIntegration_ACCOUNT_INTEGRATION_FINANCEKIT, res.Accounts[2].GetIntegration())
 }
+
+func TestListAccountsResponse_PopulatesCreditLimitAndLastSyncedAt(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	created := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
+	syncedAt := time.Date(2026, 5, 1, 14, 30, 0, 0, time.UTC)
+	limit := decimal.RequireFromString("5000.00")
+
+	accounts := []*storageaccount.Account{
+		{
+			ID:          fkID,
+			Name:        "Apple Card",
+			Type:        storageaccount.AccountTypeCreditCards,
+			SubType:     "apple_card",
+			Balance:     decimal.RequireFromString("125.00"),
+			CreditLimit: &limit,
+			CreatedAt:   created,
+		},
+	}
+	syncs := []*syncstore.Sync{
+		{AccountID: fkID, SyncType: syncstore.SyncType_FinanceKit, LastSyncedAt: &syncedAt},
+	}
+
+	res := listAccountsResponse(&storageaccount.AccountListResult{Accounts: accounts}, accounts, syncs)
+	require.Len(t, res.Accounts, 1)
+	assert.Equal(t, "5000", res.Accounts[0].GetCreditLimit())
+	require.NotNil(t, res.Accounts[0].GetLastSyncedAt())
+	assert.True(t, res.Accounts[0].GetLastSyncedAt().AsTime().Equal(syncedAt))
+}

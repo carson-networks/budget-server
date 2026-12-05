@@ -7,6 +7,8 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
 	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/psql"
+	"github.com/stephenafamo/bob/dialect/psql/um"
 )
 
 type Writer struct {
@@ -29,6 +31,14 @@ func (w *Writer) Create(ctx context.Context, accountID uuid.UUID, syncType SyncT
 	_, err := bobgen.Syncs.Insert(setter).One(ctx, w.tx)
 	return err
 }
+func (w *Writer) TouchLastSyncedAt(ctx context.Context, accountID uuid.UUID) error {
+	_, err := bobgen.Syncs.Update(
+		um.SetCol("last_synced_at").To(psql.Raw("NOW()")),
+		um.Where(bobgen.Syncs.Columns.AccountID.EQ(psql.Arg(accountID))),
+	).Exec(ctx, w.tx)
+	return err
+}
+
 func (w *Writer) Delete(ctx context.Context, accountID uuid.UUID) error {
 	_, err := bobgen.Syncs.Delete(
 		bobgen.DeleteWhere.Syncs.AccountID.EQ(accountID),

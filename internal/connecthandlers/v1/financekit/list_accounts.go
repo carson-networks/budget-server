@@ -60,10 +60,10 @@ func buildListAccountsResponse(
 	links []*fkstore.AccountLink,
 	keys []*apikeystore.APIKey,
 ) *financekit.ListAccountsResponse {
-	fkAccountSet := make(map[uuid.UUID]bool, len(fkSyncs))
+	fkSyncByAccount := make(map[uuid.UUID]*syncstore.Sync, len(fkSyncs))
 	for _, s := range fkSyncs {
 		if s.SyncType == syncstore.SyncType_FinanceKit {
-			fkAccountSet[s.AccountID] = true
+			fkSyncByAccount[s.AccountID] = s
 		}
 	}
 
@@ -79,7 +79,8 @@ func buildListAccountsResponse(
 
 	out := make([]*financekit.LinkedAccount, 0, len(accounts))
 	for _, acc := range accounts {
-		if !fkAccountSet[acc.ID] {
+		syncRow, ok := fkSyncByAccount[acc.ID]
+		if !ok {
 			continue
 		}
 		accLinks := linksByAccount[acc.ID]
@@ -105,6 +106,16 @@ func buildListAccountsResponse(
 			}
 		}
 
+		var lastSyncedAt *timestamppb.Timestamp
+		if syncRow.LastSyncedAt != nil {
+			lastSyncedAt = timestamppb.New(*syncRow.LastSyncedAt)
+		}
+		var creditLimit *string
+		if acc.CreditLimit != nil {
+			v := acc.CreditLimit.String()
+			creditLimit = &v
+		}
+
 		out = append(out, &financekit.LinkedAccount{
 			Account: &account.Account{
 				Id:              acc.ID.String(),
@@ -115,6 +126,8 @@ func buildListAccountsResponse(
 				StartingBalance: acc.StartingBalance.String(),
 				CreatedAt:       timestamppb.New(acc.CreatedAt),
 				Integration:     account.AccountIntegration_ACCOUNT_INTEGRATION_FINANCEKIT,
+				LastSyncedAt:    lastSyncedAt,
+				CreditLimit:     creditLimit,
 			},
 			FinancekitAccountIds: fkIDs,
 			OwnerKeyName:         ownerKeyName,
