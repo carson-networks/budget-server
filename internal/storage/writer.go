@@ -64,7 +64,10 @@ type IFinanceKitWriter interface {
 	CreateAccountLink(ctx context.Context, link *fkstore.AccountLink) error
 	ReassignAccountOwner(ctx context.Context, accountID uuid.UUID, newAPIKeyID uuid.UUID) error
 	ResetAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID) (int64, error)
+	AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error)
 	DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error
+	FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*fkstore.TransactionLink, error)
+	CreateTransactionLink(ctx context.Context, link *fkstore.TransactionLink) error
 }
 
 // IPlaidWriter defines the plaid write operations used by actions.

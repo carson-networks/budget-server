@@ -81,6 +81,36 @@ func (w *Writer) ResetAccountSyncState(ctx context.Context, financeKitAccountID 
 	return row.SyncVersion, nil
 }
 
+func (w *Writer) AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error) {
+	setter := bobgen.FinancekitAccountLinkSetter{}
+	if nextToken != nil {
+		setter.TransactionToken = omitnull.From(nextToken)
+	}
+	if clearNeedsReconcile {
+		setter.NeedsReconcile = omit.From(false)
+	}
+	row, err := bobgen.FinancekitAccountLinks.Update(
+		setter.UpdateMod(),
+		um.SetCol("sync_version").To(psql.Raw("sync_version + 1")),
+		um.Where(bobgen.FinancekitAccountLinks.Columns.FinancekitAccountID.EQ(psql.Arg(financeKitAccountID))),
+	).One(ctx, w.tx)
+	if err != nil {
+		return 0, err
+	}
+	return row.SyncVersion, nil
+}
+
+func (w *Writer) CreateTransactionLink(ctx context.Context, link *TransactionLink) error {
+	setter := &bobgen.FinancekitTransactionLinkSetter{
+		FinancekitTransactionID: omit.From(link.FinanceKitTransactionID),
+		TransactionID:           omit.From(link.TransactionID),
+		AccountID:               omit.From(link.AccountID),
+		MerchantCategoryCode:    omitnull.FromPtr(link.MerchantCategoryCode),
+	}
+	_, err := bobgen.FinancekitTransactionLinks.Insert(setter).One(ctx, w.tx)
+	return err
+}
+
 func (w *Writer) DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error {
 	_, err := bobgen.FinancekitAccountLinks.Delete(
 		bobgen.DeleteWhere.FinancekitAccountLinks.FinancekitAccountID.EQ(financeKitAccountID),

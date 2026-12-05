@@ -30,16 +30,17 @@ func (j joinSet[Q]) AliasedAs(alias string) joinSet[Q] {
 }
 
 type joins[Q dialect.Joinable] struct {
-	Accounts               joinSet[accountJoins[Q]]
-	APIKeys                joinSet[apiKeyJoins[Q]]
-	Budgets                joinSet[budgetJoins[Q]]
-	Categories             joinSet[categoryJoins[Q]]
-	FinancekitAccountLinks joinSet[financekitAccountLinkJoins[Q]]
-	PlaidAccountLinks      joinSet[plaidAccountLinkJoins[Q]]
-	PlaidItems             joinSet[plaidItemJoins[Q]]
-	PlaidTransactionLinks  joinSet[plaidTransactionLinkJoins[Q]]
-	Syncs                  joinSet[syncJoins[Q]]
-	Transactions           joinSet[transactionJoins[Q]]
+	Accounts                   joinSet[accountJoins[Q]]
+	APIKeys                    joinSet[apiKeyJoins[Q]]
+	Budgets                    joinSet[budgetJoins[Q]]
+	Categories                 joinSet[categoryJoins[Q]]
+	FinancekitAccountLinks     joinSet[financekitAccountLinkJoins[Q]]
+	FinancekitTransactionLinks joinSet[financekitTransactionLinkJoins[Q]]
+	PlaidAccountLinks          joinSet[plaidAccountLinkJoins[Q]]
+	PlaidItems                 joinSet[plaidItemJoins[Q]]
+	PlaidTransactionLinks      joinSet[plaidTransactionLinkJoins[Q]]
+	Syncs                      joinSet[syncJoins[Q]]
+	Transactions               joinSet[transactionJoins[Q]]
 }
 
 func buildJoinSet[Q interface{ aliasedAs(string) Q }, C any, F func(C, string) Q](c C, f F) joinSet[Q] {
@@ -52,16 +53,17 @@ func buildJoinSet[Q interface{ aliasedAs(string) Q }, C any, F func(C, string) Q
 
 func getJoins[Q dialect.Joinable]() joins[Q] {
 	return joins[Q]{
-		Accounts:               buildJoinSet[accountJoins[Q]](Accounts.Columns, buildAccountJoins),
-		APIKeys:                buildJoinSet[apiKeyJoins[Q]](APIKeys.Columns, buildAPIKeyJoins),
-		Budgets:                buildJoinSet[budgetJoins[Q]](Budgets.Columns, buildBudgetJoins),
-		Categories:             buildJoinSet[categoryJoins[Q]](Categories.Columns, buildCategoryJoins),
-		FinancekitAccountLinks: buildJoinSet[financekitAccountLinkJoins[Q]](FinancekitAccountLinks.Columns, buildFinancekitAccountLinkJoins),
-		PlaidAccountLinks:      buildJoinSet[plaidAccountLinkJoins[Q]](PlaidAccountLinks.Columns, buildPlaidAccountLinkJoins),
-		PlaidItems:             buildJoinSet[plaidItemJoins[Q]](PlaidItems.Columns, buildPlaidItemJoins),
-		PlaidTransactionLinks:  buildJoinSet[plaidTransactionLinkJoins[Q]](PlaidTransactionLinks.Columns, buildPlaidTransactionLinkJoins),
-		Syncs:                  buildJoinSet[syncJoins[Q]](Syncs.Columns, buildSyncJoins),
-		Transactions:           buildJoinSet[transactionJoins[Q]](Transactions.Columns, buildTransactionJoins),
+		Accounts:                   buildJoinSet[accountJoins[Q]](Accounts.Columns, buildAccountJoins),
+		APIKeys:                    buildJoinSet[apiKeyJoins[Q]](APIKeys.Columns, buildAPIKeyJoins),
+		Budgets:                    buildJoinSet[budgetJoins[Q]](Budgets.Columns, buildBudgetJoins),
+		Categories:                 buildJoinSet[categoryJoins[Q]](Categories.Columns, buildCategoryJoins),
+		FinancekitAccountLinks:     buildJoinSet[financekitAccountLinkJoins[Q]](FinancekitAccountLinks.Columns, buildFinancekitAccountLinkJoins),
+		FinancekitTransactionLinks: buildJoinSet[financekitTransactionLinkJoins[Q]](FinancekitTransactionLinks.Columns, buildFinancekitTransactionLinkJoins),
+		PlaidAccountLinks:          buildJoinSet[plaidAccountLinkJoins[Q]](PlaidAccountLinks.Columns, buildPlaidAccountLinkJoins),
+		PlaidItems:                 buildJoinSet[plaidItemJoins[Q]](PlaidItems.Columns, buildPlaidItemJoins),
+		PlaidTransactionLinks:      buildJoinSet[plaidTransactionLinkJoins[Q]](PlaidTransactionLinks.Columns, buildPlaidTransactionLinkJoins),
+		Syncs:                      buildJoinSet[syncJoins[Q]](Syncs.Columns, buildSyncJoins),
+		Transactions:               buildJoinSet[transactionJoins[Q]](Transactions.Columns, buildTransactionJoins),
 	}
 }
 

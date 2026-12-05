@@ -1,6 +1,8 @@
 package financekit
 
 import (
+	"time"
+
 	"github.com/gofrs/uuid/v5"
 )
 
@@ -12,4 +14,13 @@ type AccountLink struct {
 	TransactionToken    []byte
 	SyncVersion         int64
 	NeedsReconcile      bool
+}
+
+type TransactionLink struct {
+	FinanceKitTransactionID uuid.UUID
+	TransactionID           uuid.UUID
+	AccountID               uuid.UUID
+	MerchantCategoryCode    *int32
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
 }
