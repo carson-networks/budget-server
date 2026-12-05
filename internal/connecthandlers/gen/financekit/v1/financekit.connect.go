@@ -39,6 +39,9 @@ const (
 	// FinanceKitServicePushChangesProcedure is the procedure name of the FinanceKitService's
 	// PushChanges RPC.
 	FinanceKitServicePushChangesProcedure = "/financekit.v1.FinanceKitService/PushChanges"
+	// FinanceKitServiceResetAccountSyncProcedure is the procedure name of the FinanceKitService's
+	// ResetAccountSync RPC.
+	FinanceKitServiceResetAccountSyncProcedure = "/financekit.v1.FinanceKitService/ResetAccountSync"
 )
 
 var (
@@ -77,6 +80,13 @@ var (
 			Procedure:  FinanceKitServicePushChangesProcedure,
 		}
 	})
+	financeKitServiceResetAccountSyncSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     File_financekit_v1_financekit_proto.Services().ByName("FinanceKitService").Methods().ByName("ResetAccountSync"),
+			Procedure:  FinanceKitServiceResetAccountSyncProcedure,
+		}
+	})
 )
 
 // FinanceKitServiceClient is a client for the financekit.v1.FinanceKitService service.
@@ -91,6 +101,8 @@ type FinanceKitServiceClient interface {
 	UnlinkAccount(context.Context, *UnlinkAccountRequest) (*UnlinkAccountResponse, error)
 	// One atomic, idempotent batch of changes for one account.
 	PushChanges(context.Context, *PushChangesRequest) (*PushChangesResponse, error)
+	// Clears the stored transaction token and marks the link for reconciliation.
+	ResetAccountSync(context.Context, *ResetAccountSyncRequest) (*ResetAccountSyncResponse, error)
 }
 
 // NewFinanceKitServiceClient constructs a client for the financekit.v1.FinanceKitService service.
@@ -111,6 +123,8 @@ type FinanceKitServiceHandler interface {
 	UnlinkAccount(context.Context, *UnlinkAccountRequest) (*UnlinkAccountResponse, error)
 	// One atomic, idempotent batch of changes for one account.
 	PushChanges(context.Context, *PushChangesRequest) (*PushChangesResponse, error)
+	// Clears the stored transaction token and marks the link for reconciliation.
+	ResetAccountSync(context.Context, *ResetAccountSyncRequest) (*ResetAccountSyncResponse, error)
 }
 
 // RegisterFinanceKitServiceHandler registers svc as the financekit.v1.FinanceKitService
@@ -123,6 +137,7 @@ func RegisterFinanceKitServiceHandler(server *connect.Server, svc FinanceKitServ
 		connect.Method{Spec: financeKitServiceLinkAccountSpec(), Handler: adapter.linkAccount},
 		connect.Method{Spec: financeKitServiceUnlinkAccountSpec(), Handler: adapter.unlinkAccount},
 		connect.Method{Spec: financeKitServicePushChangesSpec(), Handler: adapter.pushChanges},
+		connect.Method{Spec: financeKitServiceResetAccountSyncSpec(), Handler: adapter.resetAccountSync},
 	)
 }
 
@@ -147,6 +162,10 @@ func (UnimplementedFinanceKitServiceHandler) UnlinkAccount(context.Context, *Unl
 
 func (UnimplementedFinanceKitServiceHandler) PushChanges(context.Context, *PushChangesRequest) (*PushChangesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "financekit.v1.FinanceKitService.PushChanges is not implemented")
+}
+
+func (UnimplementedFinanceKitServiceHandler) ResetAccountSync(context.Context, *ResetAccountSyncRequest) (*ResetAccountSyncResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "financekit.v1.FinanceKitService.ResetAccountSync is not implemented")
 }
 
 type financeKitServiceClient struct {
@@ -188,6 +207,14 @@ func (c *financeKitServiceClient) UnlinkAccount(ctx context.Context, req *Unlink
 func (c *financeKitServiceClient) PushChanges(ctx context.Context, req *PushChangesRequest) (*PushChangesResponse, error) {
 	var res PushChangesResponse
 	if err := c.client.CallUnary(ctx, financeKitServicePushChangesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *financeKitServiceClient) ResetAccountSync(ctx context.Context, req *ResetAccountSyncRequest) (*ResetAccountSyncResponse, error) {
+	var res ResetAccountSyncResponse
+	if err := c.client.CallUnary(ctx, financeKitServiceResetAccountSyncSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -249,6 +276,18 @@ func (h financeKitServiceHandler) pushChanges(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.PushChanges(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h financeKitServiceHandler) resetAccountSync(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req ResetAccountSyncRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ResetAccountSync(ctx, &req)
 	if err != nil {
 		return err
 	}

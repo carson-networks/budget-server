@@ -28,12 +28,14 @@ import (
 
 // FinancekitAccountLink is an object representing the database table.
 type FinancekitAccountLink struct {
-	FinancekitAccountID uuid.UUID           `db:"financekit_account_id,pk" `
-	AccountID           uuid.UUID           `db:"account_id" `
-	APIKeyID            uuid.UUID           `db:"api_key_id" `
-	InstitutionName     string              `db:"institution_name" `
-	ResyncStartedAt     null.Val[time.Time] `db:"resync_started_at" `
-	CreatedAt           time.Time           `db:"created_at" `
+	FinancekitAccountID uuid.UUID        `db:"financekit_account_id,pk" `
+	AccountID           uuid.UUID        `db:"account_id" `
+	APIKeyID            uuid.UUID        `db:"api_key_id" `
+	InstitutionName     string           `db:"institution_name" `
+	CreatedAt           time.Time        `db:"created_at" `
+	TransactionToken    null.Val[[]byte] `db:"transaction_token" `
+	SyncVersion         int64            `db:"sync_version" `
+	NeedsReconcile      bool             `db:"needs_reconcile" `
 
 	R financekitAccountLinkR `db:"-" `
 }
@@ -66,7 +68,7 @@ type financekitAccountLinkRLoaded struct {
 
 func buildFinancekitAccountLinkColumns(tableName string) financekitAccountLinkColumns {
 	columnsExpr := expr.NewColumnsExpr(
-		"financekit_account_id", "account_id", "api_key_id", "institution_name", "resync_started_at", "created_at",
+		"financekit_account_id", "account_id", "api_key_id", "institution_name", "created_at", "transaction_token", "sync_version", "needs_reconcile",
 	)
 
 	if tableName != "" {
@@ -80,8 +82,10 @@ func buildFinancekitAccountLinkColumns(tableName string) financekitAccountLinkCo
 		AccountID:           buildFinancekitAccountLinkColumn(tableName, "account_id"),
 		APIKeyID:            buildFinancekitAccountLinkColumn(tableName, "api_key_id"),
 		InstitutionName:     buildFinancekitAccountLinkColumn(tableName, "institution_name"),
-		ResyncStartedAt:     buildFinancekitAccountLinkColumn(tableName, "resync_started_at"),
 		CreatedAt:           buildFinancekitAccountLinkColumn(tableName, "created_at"),
+		TransactionToken:    buildFinancekitAccountLinkColumn(tableName, "transaction_token"),
+		SyncVersion:         buildFinancekitAccountLinkColumn(tableName, "sync_version"),
+		NeedsReconcile:      buildFinancekitAccountLinkColumn(tableName, "needs_reconcile"),
 	}
 }
 
@@ -92,8 +96,10 @@ type financekitAccountLinkColumns struct {
 	AccountID           financekitAccountLinkColumn
 	APIKeyID            financekitAccountLinkColumn
 	InstitutionName     financekitAccountLinkColumn
-	ResyncStartedAt     financekitAccountLinkColumn
 	CreatedAt           financekitAccountLinkColumn
+	TransactionToken    financekitAccountLinkColumn
+	SyncVersion         financekitAccountLinkColumn
+	NeedsReconcile      financekitAccountLinkColumn
 }
 
 // Alias returns the current table alias for the columns set.
@@ -139,16 +145,18 @@ func (c financekitAccountLinkColumn) ShouldOmitParens() bool {
 // All values are optional, and do not have to be set
 // Generated columns are not included
 type FinancekitAccountLinkSetter struct {
-	FinancekitAccountID omit.Val[uuid.UUID]     `db:"financekit_account_id,pk" `
-	AccountID           omit.Val[uuid.UUID]     `db:"account_id" `
-	APIKeyID            omit.Val[uuid.UUID]     `db:"api_key_id" `
-	InstitutionName     omit.Val[string]        `db:"institution_name" `
-	ResyncStartedAt     omitnull.Val[time.Time] `db:"resync_started_at" `
-	CreatedAt           omit.Val[time.Time]     `db:"created_at" `
+	FinancekitAccountID omit.Val[uuid.UUID]  `db:"financekit_account_id,pk" `
+	AccountID           omit.Val[uuid.UUID]  `db:"account_id" `
+	APIKeyID            omit.Val[uuid.UUID]  `db:"api_key_id" `
+	InstitutionName     omit.Val[string]     `db:"institution_name" `
+	CreatedAt           omit.Val[time.Time]  `db:"created_at" `
+	TransactionToken    omitnull.Val[[]byte] `db:"transaction_token" `
+	SyncVersion         omit.Val[int64]      `db:"sync_version" `
+	NeedsReconcile      omit.Val[bool]       `db:"needs_reconcile" `
 }
 
 func (s FinancekitAccountLinkSetter) SetColumns() []string {
-	vals := make([]string, 0, 6)
+	vals := make([]string, 0, 8)
 	if s.FinancekitAccountID.IsValue() {
 		vals = append(vals, "financekit_account_id")
 	}
@@ -161,11 +169,17 @@ func (s FinancekitAccountLinkSetter) SetColumns() []string {
 	if s.InstitutionName.IsValue() {
 		vals = append(vals, "institution_name")
 	}
-	if s.ResyncStartedAt.IsValue() || s.ResyncStartedAt.IsNull() {
-		vals = append(vals, "resync_started_at")
-	}
 	if s.CreatedAt.IsValue() {
 		vals = append(vals, "created_at")
+	}
+	if s.TransactionToken.IsValue() || s.TransactionToken.IsNull() {
+		vals = append(vals, "transaction_token")
+	}
+	if s.SyncVersion.IsValue() {
+		vals = append(vals, "sync_version")
+	}
+	if s.NeedsReconcile.IsValue() {
+		vals = append(vals, "needs_reconcile")
 	}
 	return vals
 }
@@ -183,11 +197,17 @@ func (s FinancekitAccountLinkSetter) Overwrite(t *FinancekitAccountLink) {
 	if s.InstitutionName.IsValue() {
 		t.InstitutionName = s.InstitutionName.MustGet()
 	}
-	if s.ResyncStartedAt.IsValue() || s.ResyncStartedAt.IsNull() {
-		t.ResyncStartedAt = s.ResyncStartedAt.MustGetNull()
-	}
 	if s.CreatedAt.IsValue() {
 		t.CreatedAt = s.CreatedAt.MustGet()
+	}
+	if s.TransactionToken.IsValue() || s.TransactionToken.IsNull() {
+		t.TransactionToken = s.TransactionToken.MustGetNull()
+	}
+	if s.SyncVersion.IsValue() {
+		t.SyncVersion = s.SyncVersion.MustGet()
+	}
+	if s.NeedsReconcile.IsValue() {
+		t.NeedsReconcile = s.NeedsReconcile.MustGet()
 	}
 }
 
@@ -218,15 +238,25 @@ func (s *FinancekitAccountLinkSetter) Apply(q *dialect.InsertQuery) {
 			}
 			return psql.Arg(s.InstitutionName.MustGet()).WriteSQL(ctx, w, d, start)
 		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
-			if s.ResyncStartedAt.IsUnset() {
-				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
-			}
-			return psql.Arg(s.ResyncStartedAt.MustGetNull()).WriteSQL(ctx, w, d, start)
-		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
 			if s.CreatedAt.IsUnset() {
 				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
 			}
 			return psql.Arg(s.CreatedAt.MustGet()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.TransactionToken.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.TransactionToken.MustGetNull()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.SyncVersion.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.SyncVersion.MustGet()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.NeedsReconcile.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.NeedsReconcile.MustGet()).WriteSQL(ctx, w, d, start)
 		}))
 }
 
@@ -235,7 +265,7 @@ func (s FinancekitAccountLinkSetter) UpdateMod() bob.Mod[*dialect.UpdateQuery] {
 }
 
 func (s FinancekitAccountLinkSetter) Expressions(prefix ...string) []bob.Expression {
-	exprs := make([]bob.Expression, 0, 6)
+	exprs := make([]bob.Expression, 0, 8)
 
 	if s.FinancekitAccountID.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
@@ -265,17 +295,31 @@ func (s FinancekitAccountLinkSetter) Expressions(prefix ...string) []bob.Express
 		}})
 	}
 
-	if s.ResyncStartedAt.IsValue() || s.ResyncStartedAt.IsNull() {
-		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
-			psql.Quote(append(prefix, "resync_started_at")...),
-			psql.Arg(s.ResyncStartedAt),
-		}})
-	}
-
 	if s.CreatedAt.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
 			psql.Quote(append(prefix, "created_at")...),
 			psql.Arg(s.CreatedAt),
+		}})
+	}
+
+	if s.TransactionToken.IsValue() || s.TransactionToken.IsNull() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "transaction_token")...),
+			psql.Arg(s.TransactionToken),
+		}})
+	}
+
+	if s.SyncVersion.IsValue() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "sync_version")...),
+			psql.Arg(s.SyncVersion),
+		}})
+	}
+
+	if s.NeedsReconcile.IsValue() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "needs_reconcile")...),
+			psql.Arg(s.NeedsReconcile),
 		}})
 	}
 
@@ -289,7 +333,7 @@ func financekitAccountLinkScanMapper(ctx context.Context, cols []string) (scan.B
 		idx int
 		dst func(o *FinancekitAccountLink) any
 	}
-	targets := make([]target, 0, 6)
+	targets := make([]target, 0, 8)
 	for i, col := range cols {
 		switch col {
 		case "financekit_account_id":
@@ -300,10 +344,14 @@ func financekitAccountLinkScanMapper(ctx context.Context, cols []string) (scan.B
 			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.APIKeyID }})
 		case "institution_name":
 			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.InstitutionName }})
-		case "resync_started_at":
-			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.ResyncStartedAt }})
 		case "created_at":
 			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.CreatedAt }})
+		case "transaction_token":
+			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.TransactionToken }})
+		case "sync_version":
+			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.SyncVersion }})
+		case "needs_reconcile":
+			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.NeedsReconcile }})
 		}
 	}
 
@@ -745,8 +793,10 @@ type financekitAccountLinkWhere[Q psql.Filterable] struct {
 	AccountID           psql.WhereMod[Q, uuid.UUID]
 	APIKeyID            psql.WhereMod[Q, uuid.UUID]
 	InstitutionName     psql.WhereMod[Q, string]
-	ResyncStartedAt     psql.WhereNullMod[Q, time.Time]
 	CreatedAt           psql.WhereMod[Q, time.Time]
+	TransactionToken    psql.WhereNullMod[Q, []byte]
+	SyncVersion         psql.WhereMod[Q, int64]
+	NeedsReconcile      psql.WhereMod[Q, bool]
 	R                   financekitAccountLinkWhereR[Q]
 }
 
@@ -761,8 +811,10 @@ func buildFinancekitAccountLinkWhere[Q psql.Filterable](cols financekitAccountLi
 		AccountID:           psql.Where[Q, uuid.UUID](cols.AccountID.Expression),
 		APIKeyID:            psql.Where[Q, uuid.UUID](cols.APIKeyID.Expression),
 		InstitutionName:     psql.Where[Q, string](cols.InstitutionName.Expression),
-		ResyncStartedAt:     psql.WhereNull[Q, time.Time](cols.ResyncStartedAt.Expression),
 		CreatedAt:           psql.Where[Q, time.Time](cols.CreatedAt.Expression),
+		TransactionToken:    psql.WhereNull[Q, []byte](cols.TransactionToken.Expression),
+		SyncVersion:         psql.Where[Q, int64](cols.SyncVersion.Expression),
+		NeedsReconcile:      psql.Where[Q, bool](cols.NeedsReconcile.Expression),
 		R:                   financekitAccountLinkWhereR[Q]{cols: cols},
 	}
 }

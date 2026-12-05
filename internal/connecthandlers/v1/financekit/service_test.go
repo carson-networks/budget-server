@@ -96,9 +96,9 @@ func TestBuildListAccountsResponse_ExcludesManualAndPlaidAndMapsOwnership(t *tes
 		{ID: fkRevokedID, Name: "Apple Cash", Type: storageaccount.AccountTypeCash, SubType: "apple_cash", Balance: decimal.NewFromInt(50), CreatedAt: created},
 	}
 	links := []*fkstore.AccountLink{
-		{FinanceKitAccountID: fkLink1, AccountID: fkOwnedID, APIKeyID: callerKeyID, InstitutionName: "Apple"},
-		{FinanceKitAccountID: fkLink2, AccountID: fkOtherID, APIKeyID: otherKeyID, InstitutionName: "Apple"},
-		{FinanceKitAccountID: fkLink3, AccountID: fkRevokedID, APIKeyID: revokedKeyID, InstitutionName: "Apple"},
+		{FinanceKitAccountID: fkLink1, AccountID: fkOwnedID, APIKeyID: callerKeyID, InstitutionName: "Apple", TransactionToken: []byte("tok-1"), SyncVersion: 7, NeedsReconcile: true},
+		{FinanceKitAccountID: fkLink2, AccountID: fkOtherID, APIKeyID: otherKeyID, InstitutionName: "Apple", TransactionToken: []byte("secret-other"), SyncVersion: 3},
+		{FinanceKitAccountID: fkLink3, AccountID: fkRevokedID, APIKeyID: revokedKeyID, InstitutionName: "Apple", TransactionToken: []byte("secret-revoked"), SyncVersion: 2},
 	}
 	keys := []*apikeystore.APIKey{
 		{ID: callerKeyID, Name: "My iPhone"},
@@ -114,16 +114,23 @@ func TestBuildListAccountsResponse_ExcludesManualAndPlaidAndMapsOwnership(t *tes
 	assert.Equal(t, []string{fkLink1.String()}, res.Accounts[0].GetFinancekitAccountIds())
 	assert.Equal(t, "My iPhone", res.Accounts[0].GetOwnerKeyName())
 	assert.True(t, res.Accounts[0].GetOwnedByCaller())
+	require.Len(t, res.Accounts[0].GetSyncStates(), 1)
+	assert.Equal(t, fkLink1.String(), res.Accounts[0].GetSyncStates()[0].GetFinancekitAccountId())
+	assert.Equal(t, []byte("tok-1"), res.Accounts[0].GetSyncStates()[0].GetTransactionToken())
+	assert.Equal(t, int64(7), res.Accounts[0].GetSyncStates()[0].GetSyncVersion())
+	assert.True(t, res.Accounts[0].GetSyncStates()[0].GetNeedsReconcile())
 
 	assert.Equal(t, fkOtherID.String(), res.Accounts[1].GetAccount().GetId())
 	assert.Equal(t, []string{fkLink2.String()}, res.Accounts[1].GetFinancekitAccountIds())
 	assert.Equal(t, "Partner iPhone", res.Accounts[1].GetOwnerKeyName())
 	assert.False(t, res.Accounts[1].GetOwnedByCaller())
+	assert.Empty(t, res.Accounts[1].GetSyncStates())
 
 	assert.Equal(t, fkRevokedID.String(), res.Accounts[2].GetAccount().GetId())
 	assert.Equal(t, []string{fkLink3.String()}, res.Accounts[2].GetFinancekitAccountIds())
 	assert.Equal(t, "", res.Accounts[2].GetOwnerKeyName())
 	assert.False(t, res.Accounts[2].GetOwnedByCaller())
+	assert.Empty(t, res.Accounts[2].GetSyncStates())
 }
 
 func TestService_LinkAccount_ValidationErrors(t *testing.T) {
@@ -286,6 +293,50 @@ func TestService_UnlinkAccount_SuccessAndErrors(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
 	_, err = svc.UnlinkAccount(ctx, &financekit.UnlinkAccountRequest{FinancekitAccountId: "bad-uuid"})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
+func TestService_ResetAccountSync_Unauthenticated(t *testing.T) {
+	svc := &Service{}
+	_, err := svc.ResetAccountSync(context.Background(), &financekit.ResetAccountSyncRequest{
+		FinancekitAccountId: uuid.Must(uuid.NewV4()).String(),
+	})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+}
+
+func TestService_ResetAccountSync_SuccessAndErrors(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	ctx := authContext(keyID, "Test iPhone")
+
+	mockOp := &operator.MockIProcessor{}
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitResetAccountSync")).
+		Run(func(args mock.Arguments) {
+			a := args.Get(1).(*actions.FinanceKitResetAccountSync)
+			a.SyncVersion = 5
+		}).Return(nil).Once()
+	svc := &Service{Deps: connecthandlers.Deps{Operator: mockOp}}
+
+	res, err := svc.ResetAccountSync(ctx, &financekit.ResetAccountSyncRequest{FinancekitAccountId: fkID.String()})
+	require.NoError(t, err)
+	assert.Equal(t, int64(5), res.GetSyncVersion())
+
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitResetAccountSync")).
+		Return(actions.ErrFinanceKitLinkNotFound).Once()
+	_, err = svc.ResetAccountSync(ctx, &financekit.ResetAccountSyncRequest{FinancekitAccountId: fkID.String()})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitResetAccountSync")).
+		Return(&actions.AccountOwnedByAnotherKeyError{OwnerKeyName: "Phone A"}).Once()
+	_, err = svc.ResetAccountSync(ctx, &financekit.ResetAccountSyncRequest{FinancekitAccountId: fkID.String()})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+	assert.Contains(t, err.Error(), "Phone A")
+
+	_, err = svc.ResetAccountSync(ctx, &financekit.ResetAccountSyncRequest{FinancekitAccountId: "bad-uuid"})
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }

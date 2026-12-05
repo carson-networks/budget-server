@@ -59,9 +59,11 @@ type ISyncWriter interface {
 // IFinanceKitWriter defines the FinanceKit write operations used by actions.
 type IFinanceKitWriter interface {
 	FindAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) (*fkstore.AccountLink, error)
+	FindAccountLinkForUpdate(ctx context.Context, financeKitAccountID uuid.UUID) (*fkstore.AccountLink, error)
 	ListAccountLinksByAccountID(ctx context.Context, accountID uuid.UUID) ([]*fkstore.AccountLink, error)
 	CreateAccountLink(ctx context.Context, link *fkstore.AccountLink) error
 	ReassignAccountOwner(ctx context.Context, accountID uuid.UUID, newAPIKeyID uuid.UUID) error
+	ResetAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID) (int64, error)
 	DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error
 }
 

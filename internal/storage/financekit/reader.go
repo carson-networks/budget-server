@@ -56,11 +56,18 @@ func (r *Reader) ListAllAccountLinks(ctx context.Context) ([]*AccountLink, error
 }
 
 func bobAccountLinkToModel(row *bobgen.FinancekitAccountLink) *AccountLink {
+	var token []byte
+	if v, ok := row.TransactionToken.Get(); ok {
+		token = v
+	}
 	return &AccountLink{
 		FinanceKitAccountID: row.FinancekitAccountID,
 		AccountID:           row.AccountID,
 		APIKeyID:            row.APIKeyID,
 		InstitutionName:     row.InstitutionName,
+		TransactionToken:    token,
+		SyncVersion:         row.SyncVersion,
+		NeedsReconcile:      row.NeedsReconcile,
 	}
 }
 
