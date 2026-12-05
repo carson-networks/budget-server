@@ -16,6 +16,7 @@ func transactionToProto(tx *storagetransaction.Transaction) *transaction.Transac
 		TransactionDate: timestamppb.New(tx.TransactionDate),
 		CreatedAt:       timestamppb.New(tx.CreatedAt),
 		NeedsReview:     tx.NeedsReview,
+		Pending:         tx.Pending,
 	}
 	if tx.CategoryID != nil {
 		cid := tx.CategoryID.String()

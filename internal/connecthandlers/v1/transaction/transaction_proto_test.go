@@ -30,9 +30,11 @@ func TestTransactionToProto_IncludesMerchantName(t *testing.T) {
 		TransactionDate: date,
 		CreatedAt:       created,
 		NeedsReview:     true,
+		Pending:         true,
 	})
 
 	assert.True(t, got.NeedsReview)
+	assert.True(t, got.Pending)
 	require.NotNil(t, got.MerchantName)
 	assert.Equal(t, merchant, *got.MerchantName)
 	assert.Equal(t, "STARBUCKS STORE 123", got.TransactionName)

@@ -435,11 +435,14 @@ func TestService_PushChanges_SuccessAndErrors(t *testing.T) {
 			a.Transactions[0].FinanceKitTransactionID == txnID &&
 			a.Transactions[0].Amount.Equal(decimal.RequireFromString("4.50")) &&
 			!a.Transactions[0].IsCredit &&
+			!a.Transactions[0].Pending &&
 			a.Transactions[0].MerchantName != nil && *a.Transactions[0].MerchantName == merchant &&
 			a.Transactions[0].MerchantCategoryCode != nil && *a.Transactions[0].MerchantCategoryCode == mcc
 	})).Run(func(args mock.Arguments) {
 		a := args.Get(1).(*actions.FinanceKitAddTransactions)
 		a.Inserted = 1
+		a.Updated = 2
+		a.Deleted = 3
 		a.Unchanged = 0
 		a.SyncVersion = 3
 	}).Return(nil).Once()
@@ -466,6 +469,8 @@ func TestService_PushChanges_SuccessAndErrors(t *testing.T) {
 	res, err := svc.PushChanges(ctx, req)
 	require.NoError(t, err)
 	assert.Equal(t, int32(1), res.GetInserted())
+	assert.Equal(t, int32(2), res.GetUpdated())
+	assert.Equal(t, int32(3), res.GetDeleted())
 	assert.Equal(t, int32(0), res.GetUnchanged())
 	assert.Equal(t, int64(3), res.GetSyncVersion())
 
@@ -486,4 +491,55 @@ func TestService_PushChanges_SuccessAndErrors(t *testing.T) {
 	_, err = svc.PushChanges(ctx, req)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeAborted, connect.CodeOf(err))
+}
+
+func TestService_PushChanges_PendingAndDeletedIDs(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	authTxnID := uuid.Must(uuid.NewV4())
+	pendingTxnID := uuid.Must(uuid.NewV4())
+	delTxnID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	ctx := authContext(keyID, "Test iPhone")
+	txDate := timestamppb.New(time.Date(2026, 4, 1, 10, 0, 0, 0, time.UTC))
+
+	mockOp := &operator.MockIProcessor{}
+	mockOp.On("Process", mock.Anything, mock.MatchedBy(func(a *actions.FinanceKitAddTransactions) bool {
+		return len(a.Transactions) == 2 &&
+			a.Transactions[0].FinanceKitTransactionID == authTxnID &&
+			a.Transactions[0].Pending &&
+			a.Transactions[1].FinanceKitTransactionID == pendingTxnID &&
+			a.Transactions[1].Pending &&
+			len(a.DeletedTransactionIDs) == 1 &&
+			a.DeletedTransactionIDs[0] == delTxnID
+	})).Return(nil).Once()
+
+	svc := &Service{Deps: connecthandlers.Deps{Operator: mockOp}}
+	_, err := svc.PushChanges(ctx, &financekit.PushChangesRequest{
+		FinancekitAccountId: fkID.String(),
+		UpsertedTransactions: []*financekit.WalletTransaction{
+			{
+				Id:              authTxnID.String(),
+				Amount:          "10.00",
+				Description:     "AUTH",
+				TransactionDate: txDate,
+				Status:          financekit.TransactionStatus_TRANSACTION_STATUS_AUTHORIZED,
+			},
+			{
+				Id:              pendingTxnID.String(),
+				Amount:          "20.00",
+				Description:     "PEND",
+				TransactionDate: txDate,
+				Status:          financekit.TransactionStatus_TRANSACTION_STATUS_PENDING,
+			},
+		},
+		DeletedTransactionIds: []string{delTxnID.String()},
+	})
+	require.NoError(t, err)
+
+	_, err = svc.PushChanges(ctx, &financekit.PushChangesRequest{
+		FinancekitAccountId:   fkID.String(),
+		DeletedTransactionIds: []string{"not-a-uuid"},
+	})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }

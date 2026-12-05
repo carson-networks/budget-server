@@ -129,7 +129,7 @@ func TestFinanceKitAddTransactions_MixedBatchSignAndNameFallback(t *testing.T) {
 			SyncVersion:         4,
 		}, nil)
 	fkMock.EXPECT().
-		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{debitFKID, creditFKID, existingFKID}).
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{debitFKID, creditFKID, existingFKID, rejectedFKID}).
 		Return(map[uuid.UUID]*fkstore.TransactionLink{
 			existingFKID: {
 				FinanceKitTransactionID: existingFKID,
@@ -137,6 +137,17 @@ func TestFinanceKitAddTransactions_MixedBatchSignAndNameFallback(t *testing.T) {
 				AccountID:               accountID,
 			},
 		}, nil)
+	txMock.EXPECT().
+		FindByID(mock.Anything, existingTxID).
+		Return(&transaction.Transaction{
+			ID:              existingTxID,
+			AccountID:       accountID,
+			Amount:          decimal.RequireFromString("-10.00"),
+			TransactionName: "ALREADY LINKED",
+			TransactionDate: txDate1,
+			Pending:         false,
+		}, nil).
+		Once()
 
 	txMock.EXPECT().
 		Insert(mock.Anything, mock.MatchedBy(func(c *transaction.TransactionCreate) bool {
@@ -239,8 +250,11 @@ func TestFinanceKitAddTransactions_RepeatedBatchAllUnchanged(t *testing.T) {
 	accountID := uuid.Must(uuid.NewV4())
 	keyID := uuid.Must(uuid.NewV4())
 	fkTxnID := uuid.Must(uuid.NewV4())
+	txID := uuid.Must(uuid.NewV4())
+	txDate := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 
 	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	txMock := w.Transaction.(*storage.MockITransactionWriter)
 	fkMock.EXPECT().
 		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
 		Return(&fkstore.AccountLink{
@@ -254,10 +268,21 @@ func TestFinanceKitAddTransactions_RepeatedBatchAllUnchanged(t *testing.T) {
 		Return(map[uuid.UUID]*fkstore.TransactionLink{
 			fkTxnID: {
 				FinanceKitTransactionID: fkTxnID,
-				TransactionID:           uuid.Must(uuid.NewV4()),
+				TransactionID:           txID,
 				AccountID:               accountID,
 			},
 		}, nil)
+	txMock.EXPECT().
+		FindByID(mock.Anything, txID).
+		Return(&transaction.Transaction{
+			ID:              txID,
+			AccountID:       accountID,
+			Amount:          decimal.RequireFromString("-10.00"),
+			TransactionName: "COFFEE",
+			TransactionDate: txDate,
+			Pending:         false,
+		}, nil).
+		Once()
 	fkMock.EXPECT().
 		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
 		Return(int64(2), nil)
@@ -271,7 +296,7 @@ func TestFinanceKitAddTransactions_RepeatedBatchAllUnchanged(t *testing.T) {
 				Amount:                  decimal.RequireFromString("10.00"),
 				IsCredit:                false,
 				Description:             "COFFEE",
-				TransactionDate:         time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC),
+				TransactionDate:         txDate,
 			},
 		},
 	}
@@ -279,6 +304,166 @@ func TestFinanceKitAddTransactions_RepeatedBatchAllUnchanged(t *testing.T) {
 	err := action.Perform(context.Background(), w)
 	require.NoError(t, err)
 	assert.Equal(t, int32(0), action.Inserted)
+	assert.Equal(t, int32(0), action.Updated)
+	assert.Equal(t, int32(0), action.Deleted)
 	assert.Equal(t, int32(1), action.Unchanged)
 	assert.Equal(t, int64(2), action.SyncVersion)
+}
+
+func TestFinanceKitAddTransactions_UpdatesPendingToBookedAndDeletesRejectedAndUnknown(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+
+	insertPendingFKID := uuid.Must(uuid.NewV4())
+	insertPendingTxID := uuid.Must(uuid.NewV4())
+	settleFKID := uuid.Must(uuid.NewV4())
+	settleTxID := uuid.Must(uuid.NewV4())
+	rejectedExistingFKID := uuid.Must(uuid.NewV4())
+	rejectedExistingTxID := uuid.Must(uuid.NewV4())
+	rejectedNewFKID := uuid.Must(uuid.NewV4())
+	deletedExistingFKID := uuid.Must(uuid.NewV4())
+	deletedExistingTxID := uuid.Must(uuid.NewV4())
+	deletedUnknownFKID := uuid.Must(uuid.NewV4())
+
+	catID := uuid.Must(uuid.NewV4())
+	txDate := time.Date(2026, 4, 2, 10, 0, 0, 0, time.UTC)
+
+	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	txMock := w.Transaction.(*storage.MockITransactionWriter)
+
+	fkMock.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         7,
+		}, nil)
+	fkMock.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{
+			insertPendingFKID,
+			settleFKID,
+			rejectedExistingFKID,
+			rejectedNewFKID,
+			deletedExistingFKID,
+			deletedUnknownFKID,
+		}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{
+			settleFKID: {
+				FinanceKitTransactionID: settleFKID,
+				TransactionID:           settleTxID,
+				AccountID:               accountID,
+			},
+			rejectedExistingFKID: {
+				FinanceKitTransactionID: rejectedExistingFKID,
+				TransactionID:           rejectedExistingTxID,
+				AccountID:               accountID,
+			},
+			deletedExistingFKID: {
+				FinanceKitTransactionID: deletedExistingFKID,
+				TransactionID:           deletedExistingTxID,
+				AccountID:               accountID,
+			},
+		}, nil)
+
+	txMock.EXPECT().
+		Insert(mock.Anything, mock.MatchedBy(func(c *transaction.TransactionCreate) bool {
+			return c.AccountID == accountID &&
+				c.Amount.Equal(decimal.RequireFromString("-12.00")) &&
+				c.Pending &&
+				c.NeedsReview
+		})).
+		Return(insertPendingTxID, nil).
+		Once()
+	fkMock.EXPECT().
+		CreateTransactionLink(mock.Anything, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == insertPendingFKID && l.TransactionID == insertPendingTxID
+		})).
+		Return(nil).
+		Once()
+
+	txMock.EXPECT().
+		FindByID(mock.Anything, settleTxID).
+		Return(&transaction.Transaction{
+			ID:              settleTxID,
+			AccountID:       accountID,
+			CategoryID:      &catID,
+			Amount:          decimal.RequireFromString("-20.00"),
+			TransactionName: "RESTAURANT",
+			TransactionDate: txDate,
+			NeedsReview:     false,
+			Pending:         true,
+		}, nil).
+		Once()
+	txMock.EXPECT().
+		Update(mock.Anything, settleTxID, &transaction.TransactionUpdate{
+			Amount:          decimal.RequireFromString("-24.00"),
+			TransactionName: "RESTAURANT",
+			MerchantName:    nil,
+			TransactionDate: txDate,
+			Pending:         false,
+		}).
+		Return(nil).
+		Once()
+	fkMock.EXPECT().TouchTransactionLink(mock.Anything, settleFKID).Return(nil).Once()
+
+	txMock.EXPECT().Delete(mock.Anything, rejectedExistingTxID).Return(&transaction.Transaction{ID: rejectedExistingTxID}, nil).Once()
+	fkMock.EXPECT().DeleteTransactionLink(mock.Anything, rejectedExistingFKID).Return(nil).Once()
+
+	txMock.EXPECT().Delete(mock.Anything, deletedExistingTxID).Return(&transaction.Transaction{ID: deletedExistingTxID}, nil).Once()
+	fkMock.EXPECT().DeleteTransactionLink(mock.Anything, deletedExistingFKID).Return(nil).Once()
+
+	fkMock.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
+		Return(int64(8), nil)
+
+	action := &FinanceKitAddTransactions{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            keyID,
+		Transactions: []FinanceKitTransactionInput{
+			{
+				FinanceKitTransactionID: insertPendingFKID,
+				Amount:                  decimal.RequireFromString("12.00"),
+				IsCredit:                false,
+				Description:             "PENDING HOLD",
+				TransactionDate:         txDate,
+				Pending:                 true,
+			},
+			{
+				FinanceKitTransactionID: settleFKID,
+				Amount:                  decimal.RequireFromString("24.00"),
+				IsCredit:                false,
+				Description:             "RESTAURANT",
+				TransactionDate:         txDate,
+				Pending:                 false,
+			},
+			{
+				FinanceKitTransactionID: rejectedExistingFKID,
+				Amount:                  decimal.RequireFromString("15.00"),
+				IsCredit:                false,
+				Description:             "REJECTED AFTER INSERT",
+				TransactionDate:         txDate,
+				Rejected:                true,
+			},
+			{
+				FinanceKitTransactionID: rejectedNewFKID,
+				Amount:                  decimal.RequireFromString("99.00"),
+				IsCredit:                false,
+				Description:             "REJECTED FIRST SIGHT",
+				TransactionDate:         txDate,
+				Rejected:                true,
+			},
+		},
+		DeletedTransactionIDs: []uuid.UUID{deletedExistingFKID, deletedUnknownFKID},
+	}
+
+	err := action.Perform(context.Background(), w)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), action.Inserted)
+	assert.Equal(t, int32(1), action.Updated)
+	assert.Equal(t, int32(2), action.Deleted)
+	assert.Equal(t, int32(0), action.Unchanged)
+	assert.Equal(t, int64(8), action.SyncVersion)
 }
