@@ -51,19 +51,37 @@ var FinancekitAccountLinks = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
-		ResyncStartedAt: column{
-			Name:      "resync_started_at",
+		CreatedAt: column{
+			Name:      "created_at",
 			DBType:    "timestamp with time zone",
+			Default:   "now()",
+			Comment:   "",
+			Nullable:  false,
+			Generated: false,
+			AutoIncr:  false,
+		},
+		TransactionToken: column{
+			Name:      "transaction_token",
+			DBType:    "bytea",
 			Default:   "NULL",
 			Comment:   "",
 			Nullable:  true,
 			Generated: false,
 			AutoIncr:  false,
 		},
-		CreatedAt: column{
-			Name:      "created_at",
-			DBType:    "timestamp with time zone",
-			Default:   "now()",
+		SyncVersion: column{
+			Name:      "sync_version",
+			DBType:    "bigint",
+			Default:   "0",
+			Comment:   "",
+			Nullable:  false,
+			Generated: false,
+			AutoIncr:  false,
+		},
+		NeedsReconcile: column{
+			Name:      "needs_reconcile",
+			DBType:    "boolean",
+			Default:   "false",
 			Comment:   "",
 			Nullable:  false,
 			Generated: false,
@@ -140,13 +158,15 @@ type financekitAccountLinkColumns struct {
 	AccountID           column
 	APIKeyID            column
 	InstitutionName     column
-	ResyncStartedAt     column
 	CreatedAt           column
+	TransactionToken    column
+	SyncVersion         column
+	NeedsReconcile      column
 }
 
 func (c financekitAccountLinkColumns) AsSlice() []column {
 	return []column{
-		c.FinancekitAccountID, c.AccountID, c.APIKeyID, c.InstitutionName, c.ResyncStartedAt, c.CreatedAt,
+		c.FinancekitAccountID, c.AccountID, c.APIKeyID, c.InstitutionName, c.CreatedAt, c.TransactionToken, c.SyncVersion, c.NeedsReconcile,
 	}
 }
 

@@ -167,19 +167,88 @@ func (x *GetStatusResponse) GetServerVersion() string {
 	return ""
 }
 
+type AccountSyncState struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	FinancekitAccountId string                 `protobuf:"bytes,1,opt,name=financekit_account_id,json=financekitAccountId,proto3" json:"financekit_account_id,omitempty"`
+	TransactionToken    []byte                 `protobuf:"bytes,2,opt,name=transaction_token,json=transactionToken,proto3,oneof" json:"transaction_token,omitempty"`
+	SyncVersion         int64                  `protobuf:"varint,3,opt,name=sync_version,json=syncVersion,proto3" json:"sync_version,omitempty"`
+	NeedsReconcile      bool                   `protobuf:"varint,4,opt,name=needs_reconcile,json=needsReconcile,proto3" json:"needs_reconcile,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *AccountSyncState) Reset() {
+	*x = AccountSyncState{}
+	mi := &file_financekit_v1_financekit_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountSyncState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountSyncState) ProtoMessage() {}
+
+func (x *AccountSyncState) ProtoReflect() protoreflect.Message {
+	mi := &file_financekit_v1_financekit_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountSyncState.ProtoReflect.Descriptor instead.
+func (*AccountSyncState) Descriptor() ([]byte, []int) {
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AccountSyncState) GetFinancekitAccountId() string {
+	if x != nil {
+		return x.FinancekitAccountId
+	}
+	return ""
+}
+
+func (x *AccountSyncState) GetTransactionToken() []byte {
+	if x != nil {
+		return x.TransactionToken
+	}
+	return nil
+}
+
+func (x *AccountSyncState) GetSyncVersion() int64 {
+	if x != nil {
+		return x.SyncVersion
+	}
+	return 0
+}
+
+func (x *AccountSyncState) GetNeedsReconcile() bool {
+	if x != nil {
+		return x.NeedsReconcile
+	}
+	return false
+}
+
 type LinkedAccount struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	Account              *v1.Account            `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
 	FinancekitAccountIds []string               `protobuf:"bytes,2,rep,name=financekit_account_ids,json=financekitAccountIds,proto3" json:"financekit_account_ids,omitempty"`
 	OwnerKeyName         string                 `protobuf:"bytes,3,opt,name=owner_key_name,json=ownerKeyName,proto3" json:"owner_key_name,omitempty"`
 	OwnedByCaller        bool                   `protobuf:"varint,4,opt,name=owned_by_caller,json=ownedByCaller,proto3" json:"owned_by_caller,omitempty"`
+	SyncStates           []*AccountSyncState    `protobuf:"bytes,5,rep,name=sync_states,json=syncStates,proto3" json:"sync_states,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
 
 func (x *LinkedAccount) Reset() {
 	*x = LinkedAccount{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[2]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -191,7 +260,7 @@ func (x *LinkedAccount) String() string {
 func (*LinkedAccount) ProtoMessage() {}
 
 func (x *LinkedAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[2]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -204,7 +273,7 @@ func (x *LinkedAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkedAccount.ProtoReflect.Descriptor instead.
 func (*LinkedAccount) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{2}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *LinkedAccount) GetAccount() *v1.Account {
@@ -235,6 +304,13 @@ func (x *LinkedAccount) GetOwnedByCaller() bool {
 	return false
 }
 
+func (x *LinkedAccount) GetSyncStates() []*AccountSyncState {
+	if x != nil {
+		return x.SyncStates
+	}
+	return nil
+}
+
 type ListAccountsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -243,7 +319,7 @@ type ListAccountsRequest struct {
 
 func (x *ListAccountsRequest) Reset() {
 	*x = ListAccountsRequest{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[3]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -255,7 +331,7 @@ func (x *ListAccountsRequest) String() string {
 func (*ListAccountsRequest) ProtoMessage() {}
 
 func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[3]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -268,7 +344,7 @@ func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{3}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{4}
 }
 
 type ListAccountsResponse struct {
@@ -280,7 +356,7 @@ type ListAccountsResponse struct {
 
 func (x *ListAccountsResponse) Reset() {
 	*x = ListAccountsResponse{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[4]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -292,7 +368,7 @@ func (x *ListAccountsResponse) String() string {
 func (*ListAccountsResponse) ProtoMessage() {}
 
 func (x *ListAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[4]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -305,7 +381,7 @@ func (x *ListAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ListAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{4}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListAccountsResponse) GetAccounts() []*LinkedAccount {
@@ -330,7 +406,7 @@ type LinkAccountRequest struct {
 
 func (x *LinkAccountRequest) Reset() {
 	*x = LinkAccountRequest{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[5]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -342,7 +418,7 @@ func (x *LinkAccountRequest) String() string {
 func (*LinkAccountRequest) ProtoMessage() {}
 
 func (x *LinkAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[5]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -355,7 +431,7 @@ func (x *LinkAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkAccountRequest.ProtoReflect.Descriptor instead.
 func (*LinkAccountRequest) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{5}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *LinkAccountRequest) GetFinancekitAccountId() string {
@@ -426,7 +502,7 @@ type NewAccount struct {
 
 func (x *NewAccount) Reset() {
 	*x = NewAccount{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[6]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -438,7 +514,7 @@ func (x *NewAccount) String() string {
 func (*NewAccount) ProtoMessage() {}
 
 func (x *NewAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[6]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -451,7 +527,7 @@ func (x *NewAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NewAccount.ProtoReflect.Descriptor instead.
 func (*NewAccount) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{6}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *NewAccount) GetName() string {
@@ -498,7 +574,7 @@ type LinkAccountResponse struct {
 
 func (x *LinkAccountResponse) Reset() {
 	*x = LinkAccountResponse{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[7]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -510,7 +586,7 @@ func (x *LinkAccountResponse) String() string {
 func (*LinkAccountResponse) ProtoMessage() {}
 
 func (x *LinkAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[7]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -523,7 +599,7 @@ func (x *LinkAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkAccountResponse.ProtoReflect.Descriptor instead.
 func (*LinkAccountResponse) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{7}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *LinkAccountResponse) GetAccountId() string {
@@ -542,7 +618,7 @@ type UnlinkAccountRequest struct {
 
 func (x *UnlinkAccountRequest) Reset() {
 	*x = UnlinkAccountRequest{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[8]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -554,7 +630,7 @@ func (x *UnlinkAccountRequest) String() string {
 func (*UnlinkAccountRequest) ProtoMessage() {}
 
 func (x *UnlinkAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[8]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -567,7 +643,7 @@ func (x *UnlinkAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlinkAccountRequest.ProtoReflect.Descriptor instead.
 func (*UnlinkAccountRequest) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{8}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *UnlinkAccountRequest) GetFinancekitAccountId() string {
@@ -585,7 +661,7 @@ type UnlinkAccountResponse struct {
 
 func (x *UnlinkAccountResponse) Reset() {
 	*x = UnlinkAccountResponse{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[9]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -597,7 +673,7 @@ func (x *UnlinkAccountResponse) String() string {
 func (*UnlinkAccountResponse) ProtoMessage() {}
 
 func (x *UnlinkAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[9]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -610,7 +686,7 @@ func (x *UnlinkAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlinkAccountResponse.ProtoReflect.Descriptor instead.
 func (*UnlinkAccountResponse) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{9}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{10}
 }
 
 type WalletTransaction struct {
@@ -630,7 +706,7 @@ type WalletTransaction struct {
 
 func (x *WalletTransaction) Reset() {
 	*x = WalletTransaction{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[10]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -642,7 +718,7 @@ func (x *WalletTransaction) String() string {
 func (*WalletTransaction) ProtoMessage() {}
 
 func (x *WalletTransaction) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[10]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -655,7 +731,7 @@ func (x *WalletTransaction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletTransaction.ProtoReflect.Descriptor instead.
 func (*WalletTransaction) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{10}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *WalletTransaction) GetId() string {
@@ -731,7 +807,7 @@ type WalletBalance struct {
 
 func (x *WalletBalance) Reset() {
 	*x = WalletBalance{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[11]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -743,7 +819,7 @@ func (x *WalletBalance) String() string {
 func (*WalletBalance) ProtoMessage() {}
 
 func (x *WalletBalance) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[11]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -756,7 +832,7 @@ func (x *WalletBalance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WalletBalance.ProtoReflect.Descriptor instead.
 func (*WalletBalance) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{11}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *WalletBalance) GetAmount() string {
@@ -773,22 +849,182 @@ func (x *WalletBalance) GetAsOf() *timestamppb.Timestamp {
 	return nil
 }
 
-type PushChangesRequest struct {
+type BalanceEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Amount        string                 `protobuf:"bytes,1,opt,name=amount,proto3" json:"amount,omitempty"` // decimal string, always positive
+	IsCredit      bool                   `protobuf:"varint,2,opt,name=is_credit,json=isCredit,proto3" json:"is_credit,omitempty"`
+	AsOf          *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=as_of,json=asOf,proto3" json:"as_of,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BalanceEntry) Reset() {
+	*x = BalanceEntry{}
+	mi := &file_financekit_v1_financekit_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BalanceEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BalanceEntry) ProtoMessage() {}
+
+func (x *BalanceEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_financekit_v1_financekit_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BalanceEntry.ProtoReflect.Descriptor instead.
+func (*BalanceEntry) Descriptor() ([]byte, []int) {
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *BalanceEntry) GetAmount() string {
+	if x != nil {
+		return x.Amount
+	}
+	return ""
+}
+
+func (x *BalanceEntry) GetIsCredit() bool {
+	if x != nil {
+		return x.IsCredit
+	}
+	return false
+}
+
+func (x *BalanceEntry) GetAsOf() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AsOf
+	}
+	return nil
+}
+
+type AccountBalanceSnapshot struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Available     *BalanceEntry          `protobuf:"bytes,1,opt,name=available,proto3,oneof" json:"available,omitempty"`
+	Booked        *BalanceEntry          `protobuf:"bytes,2,opt,name=booked,proto3,oneof" json:"booked,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountBalanceSnapshot) Reset() {
+	*x = AccountBalanceSnapshot{}
+	mi := &file_financekit_v1_financekit_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountBalanceSnapshot) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountBalanceSnapshot) ProtoMessage() {}
+
+func (x *AccountBalanceSnapshot) ProtoReflect() protoreflect.Message {
+	mi := &file_financekit_v1_financekit_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountBalanceSnapshot.ProtoReflect.Descriptor instead.
+func (*AccountBalanceSnapshot) Descriptor() ([]byte, []int) {
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *AccountBalanceSnapshot) GetAvailable() *BalanceEntry {
+	if x != nil {
+		return x.Available
+	}
+	return nil
+}
+
+func (x *AccountBalanceSnapshot) GetBooked() *BalanceEntry {
+	if x != nil {
+		return x.Booked
+	}
+	return nil
+}
+
+type ReconcileTransactions struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
-	FinancekitAccountId   string                 `protobuf:"bytes,1,opt,name=financekit_account_id,json=financekitAccountId,proto3" json:"financekit_account_id,omitempty"`
-	UpsertedTransactions  []*WalletTransaction   `protobuf:"bytes,2,rep,name=upserted_transactions,json=upsertedTransactions,proto3" json:"upserted_transactions,omitempty"`
-	DeletedTransactionIds []string               `protobuf:"bytes,3,rep,name=deleted_transaction_ids,json=deletedTransactionIds,proto3" json:"deleted_transaction_ids,omitempty"`
-	Balance               *WalletBalance         `protobuf:"bytes,4,opt,name=balance,proto3,oneof" json:"balance,omitempty"`
-	CreditLimit           *string                `protobuf:"bytes,5,opt,name=credit_limit,json=creditLimit,proto3,oneof" json:"credit_limit,omitempty"`
-	FullResync            bool                   `protobuf:"varint,6,opt,name=full_resync,json=fullResync,proto3" json:"full_resync,omitempty"`             // this batch is part of a full resync
-	ResyncComplete        bool                   `protobuf:"varint,7,opt,name=resync_complete,json=resyncComplete,proto3" json:"resync_complete,omitempty"` // last batch of that resync
+	PresentTransactionIds []string               `protobuf:"bytes,1,rep,name=present_transaction_ids,json=presentTransactionIds,proto3" json:"present_transaction_ids,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *ReconcileTransactions) Reset() {
+	*x = ReconcileTransactions{}
+	mi := &file_financekit_v1_financekit_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReconcileTransactions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReconcileTransactions) ProtoMessage() {}
+
+func (x *ReconcileTransactions) ProtoReflect() protoreflect.Message {
+	mi := &file_financekit_v1_financekit_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReconcileTransactions.ProtoReflect.Descriptor instead.
+func (*ReconcileTransactions) Descriptor() ([]byte, []int) {
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ReconcileTransactions) GetPresentTransactionIds() []string {
+	if x != nil {
+		return x.PresentTransactionIds
+	}
+	return nil
+}
+
+type PushChangesRequest struct {
+	state                 protoimpl.MessageState  `protogen:"open.v1"`
+	FinancekitAccountId   string                  `protobuf:"bytes,1,opt,name=financekit_account_id,json=financekitAccountId,proto3" json:"financekit_account_id,omitempty"`
+	UpsertedTransactions  []*WalletTransaction    `protobuf:"bytes,2,rep,name=upserted_transactions,json=upsertedTransactions,proto3" json:"upserted_transactions,omitempty"`
+	DeletedTransactionIds []string                `protobuf:"bytes,3,rep,name=deleted_transaction_ids,json=deletedTransactionIds,proto3" json:"deleted_transaction_ids,omitempty"`
+	Balance               *WalletBalance          `protobuf:"bytes,4,opt,name=balance,proto3,oneof" json:"balance,omitempty"`
+	CreditLimit           *string                 `protobuf:"bytes,5,opt,name=credit_limit,json=creditLimit,proto3,oneof" json:"credit_limit,omitempty"`
+	FullResync            bool                    `protobuf:"varint,6,opt,name=full_resync,json=fullResync,proto3" json:"full_resync,omitempty"`             // this batch is part of a full resync
+	ResyncComplete        bool                    `protobuf:"varint,7,opt,name=resync_complete,json=resyncComplete,proto3" json:"resync_complete,omitempty"` // last batch of that resync
+	ExpectedSyncVersion   *int64                  `protobuf:"varint,8,opt,name=expected_sync_version,json=expectedSyncVersion,proto3,oneof" json:"expected_sync_version,omitempty"`
+	NextTransactionToken  []byte                  `protobuf:"bytes,9,opt,name=next_transaction_token,json=nextTransactionToken,proto3,oneof" json:"next_transaction_token,omitempty"`
+	BalanceSnapshot       *AccountBalanceSnapshot `protobuf:"bytes,10,opt,name=balance_snapshot,json=balanceSnapshot,proto3,oneof" json:"balance_snapshot,omitempty"`
+	Reconcile             *ReconcileTransactions  `protobuf:"bytes,11,opt,name=reconcile,proto3,oneof" json:"reconcile,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
 
 func (x *PushChangesRequest) Reset() {
 	*x = PushChangesRequest{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[12]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -800,7 +1036,7 @@ func (x *PushChangesRequest) String() string {
 func (*PushChangesRequest) ProtoMessage() {}
 
 func (x *PushChangesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[12]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -813,7 +1049,7 @@ func (x *PushChangesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushChangesRequest.ProtoReflect.Descriptor instead.
 func (*PushChangesRequest) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{12}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PushChangesRequest) GetFinancekitAccountId() string {
@@ -865,19 +1101,48 @@ func (x *PushChangesRequest) GetResyncComplete() bool {
 	return false
 }
 
+func (x *PushChangesRequest) GetExpectedSyncVersion() int64 {
+	if x != nil && x.ExpectedSyncVersion != nil {
+		return *x.ExpectedSyncVersion
+	}
+	return 0
+}
+
+func (x *PushChangesRequest) GetNextTransactionToken() []byte {
+	if x != nil {
+		return x.NextTransactionToken
+	}
+	return nil
+}
+
+func (x *PushChangesRequest) GetBalanceSnapshot() *AccountBalanceSnapshot {
+	if x != nil {
+		return x.BalanceSnapshot
+	}
+	return nil
+}
+
+func (x *PushChangesRequest) GetReconcile() *ReconcileTransactions {
+	if x != nil {
+		return x.Reconcile
+	}
+	return nil
+}
+
 type PushChangesResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Inserted      int32                  `protobuf:"varint,1,opt,name=inserted,proto3" json:"inserted,omitempty"`
 	Updated       int32                  `protobuf:"varint,2,opt,name=updated,proto3" json:"updated,omitempty"`
 	Deleted       int32                  `protobuf:"varint,3,opt,name=deleted,proto3" json:"deleted,omitempty"`
 	Unchanged     int32                  `protobuf:"varint,4,opt,name=unchanged,proto3" json:"unchanged,omitempty"`
+	SyncVersion   int64                  `protobuf:"varint,5,opt,name=sync_version,json=syncVersion,proto3" json:"sync_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PushChangesResponse) Reset() {
 	*x = PushChangesResponse{}
-	mi := &file_financekit_v1_financekit_proto_msgTypes[13]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -889,7 +1154,7 @@ func (x *PushChangesResponse) String() string {
 func (*PushChangesResponse) ProtoMessage() {}
 
 func (x *PushChangesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_financekit_v1_financekit_proto_msgTypes[13]
+	mi := &file_financekit_v1_financekit_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -902,7 +1167,7 @@ func (x *PushChangesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushChangesResponse.ProtoReflect.Descriptor instead.
 func (*PushChangesResponse) Descriptor() ([]byte, []int) {
-	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{13}
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PushChangesResponse) GetInserted() int32 {
@@ -933,6 +1198,101 @@ func (x *PushChangesResponse) GetUnchanged() int32 {
 	return 0
 }
 
+func (x *PushChangesResponse) GetSyncVersion() int64 {
+	if x != nil {
+		return x.SyncVersion
+	}
+	return 0
+}
+
+type ResetAccountSyncRequest struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	FinancekitAccountId string                 `protobuf:"bytes,1,opt,name=financekit_account_id,json=financekitAccountId,proto3" json:"financekit_account_id,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *ResetAccountSyncRequest) Reset() {
+	*x = ResetAccountSyncRequest{}
+	mi := &file_financekit_v1_financekit_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetAccountSyncRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetAccountSyncRequest) ProtoMessage() {}
+
+func (x *ResetAccountSyncRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_financekit_v1_financekit_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetAccountSyncRequest.ProtoReflect.Descriptor instead.
+func (*ResetAccountSyncRequest) Descriptor() ([]byte, []int) {
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ResetAccountSyncRequest) GetFinancekitAccountId() string {
+	if x != nil {
+		return x.FinancekitAccountId
+	}
+	return ""
+}
+
+type ResetAccountSyncResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SyncVersion   int64                  `protobuf:"varint,1,opt,name=sync_version,json=syncVersion,proto3" json:"sync_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetAccountSyncResponse) Reset() {
+	*x = ResetAccountSyncResponse{}
+	mi := &file_financekit_v1_financekit_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetAccountSyncResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetAccountSyncResponse) ProtoMessage() {}
+
+func (x *ResetAccountSyncResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_financekit_v1_financekit_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetAccountSyncResponse.ProtoReflect.Descriptor instead.
+func (*ResetAccountSyncResponse) Descriptor() ([]byte, []int) {
+	return file_financekit_v1_financekit_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ResetAccountSyncResponse) GetSyncVersion() int64 {
+	if x != nil {
+		return x.SyncVersion
+	}
+	return 0
+}
+
 var File_financekit_v1_financekit_proto protoreflect.FileDescriptor
 
 const file_financekit_v1_financekit_proto_rawDesc = "" +
@@ -941,12 +1301,20 @@ const file_financekit_v1_financekit_proto_rawDesc = "" +
 	"\x10GetStatusRequest\"U\n" +
 	"\x11GetStatusResponse\x12\x19\n" +
 	"\bkey_name\x18\x01 \x01(\tR\akeyName\x12%\n" +
-	"\x0eserver_version\x18\x02 \x01(\tR\rserverVersion\"\xc2\x01\n" +
+	"\x0eserver_version\x18\x02 \x01(\tR\rserverVersion\"\xda\x01\n" +
+	"\x10AccountSyncState\x122\n" +
+	"\x15financekit_account_id\x18\x01 \x01(\tR\x13financekitAccountId\x120\n" +
+	"\x11transaction_token\x18\x02 \x01(\fH\x00R\x10transactionToken\x88\x01\x01\x12!\n" +
+	"\fsync_version\x18\x03 \x01(\x03R\vsyncVersion\x12'\n" +
+	"\x0fneeds_reconcile\x18\x04 \x01(\bR\x0eneedsReconcileB\x14\n" +
+	"\x12_transaction_token\"\x84\x02\n" +
 	"\rLinkedAccount\x12-\n" +
 	"\aaccount\x18\x01 \x01(\v2\x13.account.v1.AccountR\aaccount\x124\n" +
 	"\x16financekit_account_ids\x18\x02 \x03(\tR\x14financekitAccountIds\x12$\n" +
 	"\x0eowner_key_name\x18\x03 \x01(\tR\fownerKeyName\x12&\n" +
-	"\x0fowned_by_caller\x18\x04 \x01(\bR\rownedByCaller\"\x15\n" +
+	"\x0fowned_by_caller\x18\x04 \x01(\bR\rownedByCaller\x12@\n" +
+	"\vsync_states\x18\x05 \x03(\v2\x1f.financekit.v1.AccountSyncStateR\n" +
+	"syncStates\"\x15\n" +
 	"\x13ListAccountsRequest\"P\n" +
 	"\x14ListAccountsResponse\x128\n" +
 	"\baccounts\x18\x01 \x03(\v2\x1c.financekit.v1.LinkedAccountR\baccounts\"\xdf\x01\n" +
@@ -986,7 +1354,19 @@ const file_financekit_v1_financekit_proto_rawDesc = "" +
 	"\f_posted_date\"X\n" +
 	"\rWalletBalance\x12\x16\n" +
 	"\x06amount\x18\x01 \x01(\tR\x06amount\x12/\n" +
-	"\x05as_of\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04asOf\"\xa3\x03\n" +
+	"\x05as_of\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04asOf\"t\n" +
+	"\fBalanceEntry\x12\x16\n" +
+	"\x06amount\x18\x01 \x01(\tR\x06amount\x12\x1b\n" +
+	"\tis_credit\x18\x02 \x01(\bR\bisCredit\x12/\n" +
+	"\x05as_of\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04asOf\"\xab\x01\n" +
+	"\x16AccountBalanceSnapshot\x12>\n" +
+	"\tavailable\x18\x01 \x01(\v2\x1b.financekit.v1.BalanceEntryH\x00R\tavailable\x88\x01\x01\x128\n" +
+	"\x06booked\x18\x02 \x01(\v2\x1b.financekit.v1.BalanceEntryH\x01R\x06booked\x88\x01\x01B\f\n" +
+	"\n" +
+	"_availableB\t\n" +
+	"\a_booked\"O\n" +
+	"\x15ReconcileTransactions\x126\n" +
+	"\x17present_transaction_ids\x18\x01 \x03(\tR\x15presentTransactionIds\"\x8f\x06\n" +
 	"\x12PushChangesRequest\x122\n" +
 	"\x15financekit_account_id\x18\x01 \x01(\tR\x13financekitAccountId\x12U\n" +
 	"\x15upserted_transactions\x18\x02 \x03(\v2 .financekit.v1.WalletTransactionR\x14upsertedTransactions\x126\n" +
@@ -995,27 +1375,43 @@ const file_financekit_v1_financekit_proto_rawDesc = "" +
 	"\fcredit_limit\x18\x05 \x01(\tH\x01R\vcreditLimit\x88\x01\x01\x12\x1f\n" +
 	"\vfull_resync\x18\x06 \x01(\bR\n" +
 	"fullResync\x12'\n" +
-	"\x0fresync_complete\x18\a \x01(\bR\x0eresyncCompleteB\n" +
+	"\x0fresync_complete\x18\a \x01(\bR\x0eresyncComplete\x127\n" +
+	"\x15expected_sync_version\x18\b \x01(\x03H\x02R\x13expectedSyncVersion\x88\x01\x01\x129\n" +
+	"\x16next_transaction_token\x18\t \x01(\fH\x03R\x14nextTransactionToken\x88\x01\x01\x12U\n" +
+	"\x10balance_snapshot\x18\n" +
+	" \x01(\v2%.financekit.v1.AccountBalanceSnapshotH\x04R\x0fbalanceSnapshot\x88\x01\x01\x12G\n" +
+	"\treconcile\x18\v \x01(\v2$.financekit.v1.ReconcileTransactionsH\x05R\treconcile\x88\x01\x01B\n" +
 	"\n" +
 	"\b_balanceB\x0f\n" +
-	"\r_credit_limit\"\x83\x01\n" +
+	"\r_credit_limitB\x18\n" +
+	"\x16_expected_sync_versionB\x19\n" +
+	"\x17_next_transaction_tokenB\x13\n" +
+	"\x11_balance_snapshotB\f\n" +
+	"\n" +
+	"_reconcile\"\xa6\x01\n" +
 	"\x13PushChangesResponse\x12\x1a\n" +
 	"\binserted\x18\x01 \x01(\x05R\binserted\x12\x18\n" +
 	"\aupdated\x18\x02 \x01(\x05R\aupdated\x12\x18\n" +
 	"\adeleted\x18\x03 \x01(\x05R\adeleted\x12\x1c\n" +
-	"\tunchanged\x18\x04 \x01(\x05R\tunchanged*\xba\x01\n" +
+	"\tunchanged\x18\x04 \x01(\x05R\tunchanged\x12!\n" +
+	"\fsync_version\x18\x05 \x01(\x03R\vsyncVersion\"M\n" +
+	"\x17ResetAccountSyncRequest\x122\n" +
+	"\x15financekit_account_id\x18\x01 \x01(\tR\x13financekitAccountId\"=\n" +
+	"\x18ResetAccountSyncResponse\x12!\n" +
+	"\fsync_version\x18\x01 \x01(\x03R\vsyncVersion*\xba\x01\n" +
 	"\x11TransactionStatus\x12\"\n" +
 	"\x1eTRANSACTION_STATUS_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dTRANSACTION_STATUS_AUTHORIZED\x10\x01\x12\x1e\n" +
 	"\x1aTRANSACTION_STATUS_PENDING\x10\x02\x12\x1d\n" +
 	"\x19TRANSACTION_STATUS_BOOKED\x10\x03\x12\x1f\n" +
-	"\x1bTRANSACTION_STATUS_REJECTED\x10\x042\xc4\x03\n" +
+	"\x1bTRANSACTION_STATUS_REJECTED\x10\x042\xa9\x04\n" +
 	"\x11FinanceKitService\x12N\n" +
 	"\tGetStatus\x12\x1f.financekit.v1.GetStatusRequest\x1a .financekit.v1.GetStatusResponse\x12W\n" +
 	"\fListAccounts\x12\".financekit.v1.ListAccountsRequest\x1a#.financekit.v1.ListAccountsResponse\x12T\n" +
 	"\vLinkAccount\x12!.financekit.v1.LinkAccountRequest\x1a\".financekit.v1.LinkAccountResponse\x12Z\n" +
 	"\rUnlinkAccount\x12#.financekit.v1.UnlinkAccountRequest\x1a$.financekit.v1.UnlinkAccountResponse\x12T\n" +
-	"\vPushChanges\x12!.financekit.v1.PushChangesRequest\x1a\".financekit.v1.PushChangesResponseB\xce\x01\n" +
+	"\vPushChanges\x12!.financekit.v1.PushChangesRequest\x1a\".financekit.v1.PushChangesResponse\x12c\n" +
+	"\x10ResetAccountSync\x12&.financekit.v1.ResetAccountSyncRequest\x1a'.financekit.v1.ResetAccountSyncResponseB\xce\x01\n" +
 	"\x11com.financekit.v1B\x0fFinancekitProtoP\x01ZSgithub.com/carson-networks/budget-server/internal/connecthandlers/gen/financekit/v1\xa2\x02\x03FXX\xaa\x02\rFinancekit.V1\xca\x02\rFinancekit\\V1\xe2\x02\x19Financekit\\V1\\GPBMetadata\xea\x02\x0eFinancekit::V1b\x06proto3"
 
 var (
@@ -1031,53 +1427,67 @@ func file_financekit_v1_financekit_proto_rawDescGZIP() []byte {
 }
 
 var file_financekit_v1_financekit_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_financekit_v1_financekit_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_financekit_v1_financekit_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_financekit_v1_financekit_proto_goTypes = []any{
-	(TransactionStatus)(0),        // 0: financekit.v1.TransactionStatus
-	(*GetStatusRequest)(nil),      // 1: financekit.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),     // 2: financekit.v1.GetStatusResponse
-	(*LinkedAccount)(nil),         // 3: financekit.v1.LinkedAccount
-	(*ListAccountsRequest)(nil),   // 4: financekit.v1.ListAccountsRequest
-	(*ListAccountsResponse)(nil),  // 5: financekit.v1.ListAccountsResponse
-	(*LinkAccountRequest)(nil),    // 6: financekit.v1.LinkAccountRequest
-	(*NewAccount)(nil),            // 7: financekit.v1.NewAccount
-	(*LinkAccountResponse)(nil),   // 8: financekit.v1.LinkAccountResponse
-	(*UnlinkAccountRequest)(nil),  // 9: financekit.v1.UnlinkAccountRequest
-	(*UnlinkAccountResponse)(nil), // 10: financekit.v1.UnlinkAccountResponse
-	(*WalletTransaction)(nil),     // 11: financekit.v1.WalletTransaction
-	(*WalletBalance)(nil),         // 12: financekit.v1.WalletBalance
-	(*PushChangesRequest)(nil),    // 13: financekit.v1.PushChangesRequest
-	(*PushChangesResponse)(nil),   // 14: financekit.v1.PushChangesResponse
-	(*v1.Account)(nil),            // 15: account.v1.Account
-	(v1.AccountType)(0),           // 16: account.v1.AccountType
-	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
+	(TransactionStatus)(0),           // 0: financekit.v1.TransactionStatus
+	(*GetStatusRequest)(nil),         // 1: financekit.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),        // 2: financekit.v1.GetStatusResponse
+	(*AccountSyncState)(nil),         // 3: financekit.v1.AccountSyncState
+	(*LinkedAccount)(nil),            // 4: financekit.v1.LinkedAccount
+	(*ListAccountsRequest)(nil),      // 5: financekit.v1.ListAccountsRequest
+	(*ListAccountsResponse)(nil),     // 6: financekit.v1.ListAccountsResponse
+	(*LinkAccountRequest)(nil),       // 7: financekit.v1.LinkAccountRequest
+	(*NewAccount)(nil),               // 8: financekit.v1.NewAccount
+	(*LinkAccountResponse)(nil),      // 9: financekit.v1.LinkAccountResponse
+	(*UnlinkAccountRequest)(nil),     // 10: financekit.v1.UnlinkAccountRequest
+	(*UnlinkAccountResponse)(nil),    // 11: financekit.v1.UnlinkAccountResponse
+	(*WalletTransaction)(nil),        // 12: financekit.v1.WalletTransaction
+	(*WalletBalance)(nil),            // 13: financekit.v1.WalletBalance
+	(*BalanceEntry)(nil),             // 14: financekit.v1.BalanceEntry
+	(*AccountBalanceSnapshot)(nil),   // 15: financekit.v1.AccountBalanceSnapshot
+	(*ReconcileTransactions)(nil),    // 16: financekit.v1.ReconcileTransactions
+	(*PushChangesRequest)(nil),       // 17: financekit.v1.PushChangesRequest
+	(*PushChangesResponse)(nil),      // 18: financekit.v1.PushChangesResponse
+	(*ResetAccountSyncRequest)(nil),  // 19: financekit.v1.ResetAccountSyncRequest
+	(*ResetAccountSyncResponse)(nil), // 20: financekit.v1.ResetAccountSyncResponse
+	(*v1.Account)(nil),               // 21: account.v1.Account
+	(v1.AccountType)(0),              // 22: account.v1.AccountType
+	(*timestamppb.Timestamp)(nil),    // 23: google.protobuf.Timestamp
 }
 var file_financekit_v1_financekit_proto_depIdxs = []int32{
-	15, // 0: financekit.v1.LinkedAccount.account:type_name -> account.v1.Account
-	3,  // 1: financekit.v1.ListAccountsResponse.accounts:type_name -> financekit.v1.LinkedAccount
-	7,  // 2: financekit.v1.LinkAccountRequest.new_account:type_name -> financekit.v1.NewAccount
-	16, // 3: financekit.v1.NewAccount.type:type_name -> account.v1.AccountType
-	17, // 4: financekit.v1.WalletTransaction.transaction_date:type_name -> google.protobuf.Timestamp
-	17, // 5: financekit.v1.WalletTransaction.posted_date:type_name -> google.protobuf.Timestamp
-	0,  // 6: financekit.v1.WalletTransaction.status:type_name -> financekit.v1.TransactionStatus
-	17, // 7: financekit.v1.WalletBalance.as_of:type_name -> google.protobuf.Timestamp
-	11, // 8: financekit.v1.PushChangesRequest.upserted_transactions:type_name -> financekit.v1.WalletTransaction
-	12, // 9: financekit.v1.PushChangesRequest.balance:type_name -> financekit.v1.WalletBalance
-	1,  // 10: financekit.v1.FinanceKitService.GetStatus:input_type -> financekit.v1.GetStatusRequest
-	4,  // 11: financekit.v1.FinanceKitService.ListAccounts:input_type -> financekit.v1.ListAccountsRequest
-	6,  // 12: financekit.v1.FinanceKitService.LinkAccount:input_type -> financekit.v1.LinkAccountRequest
-	9,  // 13: financekit.v1.FinanceKitService.UnlinkAccount:input_type -> financekit.v1.UnlinkAccountRequest
-	13, // 14: financekit.v1.FinanceKitService.PushChanges:input_type -> financekit.v1.PushChangesRequest
-	2,  // 15: financekit.v1.FinanceKitService.GetStatus:output_type -> financekit.v1.GetStatusResponse
-	5,  // 16: financekit.v1.FinanceKitService.ListAccounts:output_type -> financekit.v1.ListAccountsResponse
-	8,  // 17: financekit.v1.FinanceKitService.LinkAccount:output_type -> financekit.v1.LinkAccountResponse
-	10, // 18: financekit.v1.FinanceKitService.UnlinkAccount:output_type -> financekit.v1.UnlinkAccountResponse
-	14, // 19: financekit.v1.FinanceKitService.PushChanges:output_type -> financekit.v1.PushChangesResponse
-	15, // [15:20] is the sub-list for method output_type
-	10, // [10:15] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	21, // 0: financekit.v1.LinkedAccount.account:type_name -> account.v1.Account
+	3,  // 1: financekit.v1.LinkedAccount.sync_states:type_name -> financekit.v1.AccountSyncState
+	4,  // 2: financekit.v1.ListAccountsResponse.accounts:type_name -> financekit.v1.LinkedAccount
+	8,  // 3: financekit.v1.LinkAccountRequest.new_account:type_name -> financekit.v1.NewAccount
+	22, // 4: financekit.v1.NewAccount.type:type_name -> account.v1.AccountType
+	23, // 5: financekit.v1.WalletTransaction.transaction_date:type_name -> google.protobuf.Timestamp
+	23, // 6: financekit.v1.WalletTransaction.posted_date:type_name -> google.protobuf.Timestamp
+	0,  // 7: financekit.v1.WalletTransaction.status:type_name -> financekit.v1.TransactionStatus
+	23, // 8: financekit.v1.WalletBalance.as_of:type_name -> google.protobuf.Timestamp
+	23, // 9: financekit.v1.BalanceEntry.as_of:type_name -> google.protobuf.Timestamp
+	14, // 10: financekit.v1.AccountBalanceSnapshot.available:type_name -> financekit.v1.BalanceEntry
+	14, // 11: financekit.v1.AccountBalanceSnapshot.booked:type_name -> financekit.v1.BalanceEntry
+	12, // 12: financekit.v1.PushChangesRequest.upserted_transactions:type_name -> financekit.v1.WalletTransaction
+	13, // 13: financekit.v1.PushChangesRequest.balance:type_name -> financekit.v1.WalletBalance
+	15, // 14: financekit.v1.PushChangesRequest.balance_snapshot:type_name -> financekit.v1.AccountBalanceSnapshot
+	16, // 15: financekit.v1.PushChangesRequest.reconcile:type_name -> financekit.v1.ReconcileTransactions
+	1,  // 16: financekit.v1.FinanceKitService.GetStatus:input_type -> financekit.v1.GetStatusRequest
+	5,  // 17: financekit.v1.FinanceKitService.ListAccounts:input_type -> financekit.v1.ListAccountsRequest
+	7,  // 18: financekit.v1.FinanceKitService.LinkAccount:input_type -> financekit.v1.LinkAccountRequest
+	10, // 19: financekit.v1.FinanceKitService.UnlinkAccount:input_type -> financekit.v1.UnlinkAccountRequest
+	17, // 20: financekit.v1.FinanceKitService.PushChanges:input_type -> financekit.v1.PushChangesRequest
+	19, // 21: financekit.v1.FinanceKitService.ResetAccountSync:input_type -> financekit.v1.ResetAccountSyncRequest
+	2,  // 22: financekit.v1.FinanceKitService.GetStatus:output_type -> financekit.v1.GetStatusResponse
+	6,  // 23: financekit.v1.FinanceKitService.ListAccounts:output_type -> financekit.v1.ListAccountsResponse
+	9,  // 24: financekit.v1.FinanceKitService.LinkAccount:output_type -> financekit.v1.LinkAccountResponse
+	11, // 25: financekit.v1.FinanceKitService.UnlinkAccount:output_type -> financekit.v1.UnlinkAccountResponse
+	18, // 26: financekit.v1.FinanceKitService.PushChanges:output_type -> financekit.v1.PushChangesResponse
+	20, // 27: financekit.v1.FinanceKitService.ResetAccountSync:output_type -> financekit.v1.ResetAccountSyncResponse
+	22, // [22:28] is the sub-list for method output_type
+	16, // [16:22] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_financekit_v1_financekit_proto_init() }
@@ -1085,19 +1495,21 @@ func file_financekit_v1_financekit_proto_init() {
 	if File_financekit_v1_financekit_proto != nil {
 		return
 	}
-	file_financekit_v1_financekit_proto_msgTypes[5].OneofWrappers = []any{
+	file_financekit_v1_financekit_proto_msgTypes[2].OneofWrappers = []any{}
+	file_financekit_v1_financekit_proto_msgTypes[6].OneofWrappers = []any{
 		(*LinkAccountRequest_NewAccount)(nil),
 		(*LinkAccountRequest_ExistingAccountId)(nil),
 	}
-	file_financekit_v1_financekit_proto_msgTypes[10].OneofWrappers = []any{}
-	file_financekit_v1_financekit_proto_msgTypes[12].OneofWrappers = []any{}
+	file_financekit_v1_financekit_proto_msgTypes[11].OneofWrappers = []any{}
+	file_financekit_v1_financekit_proto_msgTypes[14].OneofWrappers = []any{}
+	file_financekit_v1_financekit_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_financekit_v1_financekit_proto_rawDesc), len(file_financekit_v1_financekit_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   14,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -18,6 +18,8 @@ service FinanceKitService {
   rpc UnlinkAccount(UnlinkAccountRequest) returns (UnlinkAccountResponse);
   // One atomic, idempotent batch of changes for one account.
   rpc PushChanges(PushChangesRequest) returns (PushChangesResponse);
+  // Clears the stored transaction token and marks the link for reconciliation.
+  rpc ResetAccountSync(ResetAccountSyncRequest) returns (ResetAccountSyncResponse);
 }
 
 message GetStatusRequest {}
@@ -26,11 +28,19 @@ message GetStatusResponse {
   string server_version = 2;
 }
 
+message AccountSyncState {
+  string financekit_account_id = 1;
+  optional bytes transaction_token = 2;
+  int64 sync_version = 3;
+  bool needs_reconcile = 4;
+}
+
 message LinkedAccount {
   account.v1.Account account = 1;
   repeated string financekit_account_ids = 2;
   string owner_key_name = 3;
   bool owned_by_caller = 4;
+  repeated AccountSyncState sync_states = 5;
 }
 message ListAccountsRequest {}
 message ListAccountsResponse {
@@ -86,6 +96,21 @@ message WalletBalance {
   google.protobuf.Timestamp as_of = 2;
 }
 
+message BalanceEntry {
+  string amount = 1; // decimal string, always positive
+  bool is_credit = 2;
+  google.protobuf.Timestamp as_of = 3;
+}
+
+message AccountBalanceSnapshot {
+  optional BalanceEntry available = 1;
+  optional BalanceEntry booked = 2;
+}
+
+message ReconcileTransactions {
+  repeated string present_transaction_ids = 1;
+}
+
 message PushChangesRequest {
   string financekit_account_id = 1;
   repeated WalletTransaction upserted_transactions = 2;
@@ -94,10 +119,22 @@ message PushChangesRequest {
   optional string credit_limit = 5;
   bool full_resync = 6; // this batch is part of a full resync
   bool resync_complete = 7; // last batch of that resync
+  optional int64 expected_sync_version = 8;
+  optional bytes next_transaction_token = 9;
+  optional AccountBalanceSnapshot balance_snapshot = 10;
+  optional ReconcileTransactions reconcile = 11;
 }
 message PushChangesResponse {
   int32 inserted = 1;
   int32 updated = 2;
   int32 deleted = 3;
   int32 unchanged = 4;
+  int64 sync_version = 5;
+}
+
+message ResetAccountSyncRequest {
+  string financekit_account_id = 1;
+}
+message ResetAccountSyncResponse {
+  int64 sync_version = 1;
 }

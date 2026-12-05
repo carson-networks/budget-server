@@ -2,11 +2,16 @@ package financekit
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
+	"github.com/aarondl/opt/null"
 	"github.com/aarondl/opt/omit"
+	"github.com/aarondl/opt/omitnull"
 	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/psql"
+	"github.com/stephenafamo/bob/dialect/psql/sm"
 	"github.com/stephenafamo/bob/dialect/psql/um"
 
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
@@ -44,6 +49,36 @@ func (w *Writer) ReassignAccountOwner(ctx context.Context, accountID uuid.UUID, 
 		um.Where(bobgen.FinancekitAccountLinks.Columns.AccountID.EQ(psql.Arg(accountID))),
 	).Exec(ctx, w.tx)
 	return err
+}
+
+func (w *Writer) FindAccountLinkForUpdate(ctx context.Context, financeKitAccountID uuid.UUID) (*AccountLink, error) {
+	row, err := bobgen.FinancekitAccountLinks.Query(
+		bobgen.SelectWhere.FinancekitAccountLinks.FinancekitAccountID.EQ(financeKitAccountID),
+		sm.ForUpdate(),
+	).One(ctx, w.tx)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return bobAccountLinkToModel(row), nil
+}
+
+func (w *Writer) ResetAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID) (int64, error) {
+	setter := bobgen.FinancekitAccountLinkSetter{
+		TransactionToken: omitnull.FromNull(null.Val[[]byte]{}),
+		NeedsReconcile:   omit.From(true),
+	}
+	row, err := bobgen.FinancekitAccountLinks.Update(
+		setter.UpdateMod(),
+		um.SetCol("sync_version").To(psql.Raw("sync_version + 1")),
+		um.Where(bobgen.FinancekitAccountLinks.Columns.FinancekitAccountID.EQ(psql.Arg(financeKitAccountID))),
+	).One(ctx, w.tx)
+	if err != nil {
+		return 0, err
+	}
+	return row.SyncVersion, nil
 }
 
 func (w *Writer) DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error {

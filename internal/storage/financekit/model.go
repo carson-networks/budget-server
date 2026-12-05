@@ -9,4 +9,7 @@ type AccountLink struct {
 	AccountID           uuid.UUID
 	APIKeyID            uuid.UUID
 	InstitutionName     string
+	TransactionToken    []byte
+	SyncVersion         int64
+	NeedsReconcile      bool
 }

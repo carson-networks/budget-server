@@ -84,15 +84,24 @@ func buildListAccountsResponse(
 		}
 		accLinks := linksByAccount[acc.ID]
 		fkIDs := make([]string, len(accLinks))
+		var syncStates []*financekit.AccountSyncState
 		ownerKeyName := ""
 		ownedByCaller := false
 		for i, link := range accLinks {
 			fkIDs[i] = link.FinanceKitAccountID.String()
-			if ownerKeyName == "" {
-				if ownerKey, ok := keyByID[link.APIKeyID]; ok && ownerKey.RevokedAt == nil {
-					ownerKeyName = ownerKey.Name
-					ownedByCaller = ownerKey.ID == callerKeyID
-				}
+			ownerKey, hasKey := keyByID[link.APIKeyID]
+			keyActive := hasKey && ownerKey.RevokedAt == nil
+			if ownerKeyName == "" && keyActive {
+				ownerKeyName = ownerKey.Name
+				ownedByCaller = ownerKey.ID == callerKeyID
+			}
+			if link.APIKeyID == callerKeyID && keyActive {
+				syncStates = append(syncStates, &financekit.AccountSyncState{
+					FinancekitAccountId: link.FinanceKitAccountID.String(),
+					TransactionToken:    link.TransactionToken,
+					SyncVersion:         link.SyncVersion,
+					NeedsReconcile:      link.NeedsReconcile,
+				})
 			}
 		}
 
@@ -110,6 +119,7 @@ func buildListAccountsResponse(
 			FinancekitAccountIds: fkIDs,
 			OwnerKeyName:         ownerKeyName,
 			OwnedByCaller:        ownedByCaller,
+			SyncStates:           syncStates,
 		})
 	}
 
