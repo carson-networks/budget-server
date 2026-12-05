@@ -139,12 +139,19 @@ func (r *Reader) List(ctx context.Context, filter *TransactionFilter) (*Transact
 	limit := 20
 	offset := 0
 	var maxCreationTime *time.Time
+	var effectiveFilter TransactionFilter
 	if filter != nil {
+		effectiveFilter = *filter
 		if filter.Limit > 0 {
 			limit = filter.Limit
 		}
 		offset = filter.Offset
 		maxCreationTime = filter.MaxCreationTime
+	}
+	if maxCreationTime == nil {
+		now := time.Now().UTC()
+		maxCreationTime = &now
+		effectiveFilter.MaxCreationTime = &now
 	}
 
 	cols := bobgen.Transactions.Columns
@@ -166,10 +173,11 @@ func (r *Reader) List(ctx context.Context, filter *TransactionFilter) (*Transact
 		),
 		sm.From(bobgen.Transactions.NameAsExpr()),
 	}
-	queryMods = append(queryMods, listWhereMods(filter)...)
+	queryMods = append(queryMods, listWhereMods(&effectiveFilter)...)
 	queryMods = append(queryMods,
 		sm.Limit(limit+1),
 		sm.Offset(offset),
+		sm.OrderBy(cols.TransactionDate).Desc(),
 		sm.OrderBy(cols.CreatedAt).Desc(),
 		sm.OrderBy(cols.ID).Desc(),
 	)
