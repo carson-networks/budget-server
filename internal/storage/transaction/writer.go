@@ -94,6 +94,7 @@ func (w *Writer) Update(ctx context.Context, id uuid.UUID, update *TransactionUp
 		Amount:          omit.From(update.Amount),
 		TransactionName: omit.From(update.TransactionName),
 		MerchantName:    omitnull.FromPtr(update.MerchantName),
+		Pending:         omit.From(update.Pending),
 	}
 	if !update.TransactionDate.IsZero() {
 		setter.TransactionDate = omit.From(update.TransactionDate)
@@ -113,6 +114,7 @@ func (w *Writer) Insert(ctx context.Context, create *TransactionCreate) (uuid.UU
 		TransactionName: omit.From(create.TransactionName),
 		MerchantName:    omitnull.FromPtr(create.MerchantName),
 		NeedsReview:     omit.From(create.NeedsReview),
+		Pending:         omit.From(create.Pending),
 	}
 	if create.ID != nil {
 		setter.ID = omit.From(*create.ID)

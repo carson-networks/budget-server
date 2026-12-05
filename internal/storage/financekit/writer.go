@@ -111,6 +111,21 @@ func (w *Writer) CreateTransactionLink(ctx context.Context, link *TransactionLin
 	return err
 }
 
+func (w *Writer) TouchTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error {
+	_, err := bobgen.FinancekitTransactionLinks.Update(
+		um.SetCol("updated_at").To(psql.Raw("NOW()")),
+		um.Where(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID.EQ(psql.Arg(financeKitTxnID))),
+	).Exec(ctx, w.tx)
+	return err
+}
+
+func (w *Writer) DeleteTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error {
+	_, err := bobgen.FinancekitTransactionLinks.Delete(
+		bobgen.DeleteWhere.FinancekitTransactionLinks.FinancekitTransactionID.EQ(financeKitTxnID),
+	).Exec(ctx, w.tx)
+	return err
+}
+
 func (w *Writer) DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error {
 	_, err := bobgen.FinancekitAccountLinks.Delete(
 		bobgen.DeleteWhere.FinancekitAccountLinks.FinancekitAccountID.EQ(financeKitAccountID),

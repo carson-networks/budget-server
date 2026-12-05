@@ -106,11 +106,12 @@ func scanListRow(scanner interface {
 		createdAt       time.Time
 		merchantName    sql.NullString
 		needsReview     bool
+		pending         bool
 		totalCount      int64
 	)
 	if err := scanner.Scan(
 		&id, &accountID, &categoryID, &amount, &transactionName,
-		&transactionDate, &createdAt, &merchantName, &needsReview, &totalCount,
+		&transactionDate, &createdAt, &merchantName, &needsReview, &pending, &totalCount,
 	); err != nil {
 		return nil, 0, err
 	}
@@ -122,6 +123,7 @@ func scanListRow(scanner interface {
 		TransactionDate: transactionDate,
 		CreatedAt:       createdAt,
 		NeedsReview:     needsReview,
+		Pending:         pending,
 	}
 	if categoryID.Valid {
 		tx.CategoryID = &categoryID.UUID
@@ -159,6 +161,7 @@ func (r *Reader) List(ctx context.Context, filter *TransactionFilter) (*Transact
 			cols.CreatedAt,
 			cols.MerchantName,
 			cols.NeedsReview,
+			cols.Pending,
 			psql.Raw("COUNT(*) OVER()"),
 		),
 		sm.From(bobgen.Transactions.NameAsExpr()),

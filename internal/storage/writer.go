@@ -68,6 +68,8 @@ type IFinanceKitWriter interface {
 	DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error
 	FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*fkstore.TransactionLink, error)
 	CreateTransactionLink(ctx context.Context, link *fkstore.TransactionLink) error
+	TouchTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error
+	DeleteTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error
 }
 
 // IPlaidWriter defines the plaid write operations used by actions.

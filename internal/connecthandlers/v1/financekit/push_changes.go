@@ -57,6 +57,10 @@ func (s *Service) PushChanges(ctx context.Context, req *financekit.PushChangesRe
 			mcc = &v
 		}
 
+		status := item.GetStatus()
+		pending := status == financekit.TransactionStatus_TRANSACTION_STATUS_AUTHORIZED ||
+			status == financekit.TransactionStatus_TRANSACTION_STATUS_PENDING
+
 		txns = append(txns, actions.FinanceKitTransactionInput{
 			FinanceKitTransactionID: txnID,
 			Amount:                  amount,
@@ -65,8 +69,18 @@ func (s *Service) PushChanges(ctx context.Context, req *financekit.PushChangesRe
 			MerchantName:            merchantName,
 			MerchantCategoryCode:    mcc,
 			TransactionDate:         item.GetTransactionDate().AsTime(),
-			Rejected:                item.GetStatus() == financekit.TransactionStatus_TRANSACTION_STATUS_REJECTED,
+			Pending:                 pending,
+			Rejected:                status == financekit.TransactionStatus_TRANSACTION_STATUS_REJECTED,
 		})
+	}
+
+	deletedIDs := make([]uuid.UUID, 0, len(req.GetDeletedTransactionIds()))
+	for _, rawID := range req.GetDeletedTransactionIds() {
+		delID, err := uuid.FromString(strings.TrimSpace(rawID))
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "deleted transaction id must be a valid UUID")
+		}
+		deletedIDs = append(deletedIDs, delID)
 	}
 
 	var expectedSyncVersion *int64
@@ -81,11 +95,12 @@ func (s *Service) PushChanges(ctx context.Context, req *financekit.PushChangesRe
 	}
 
 	action := &actions.FinanceKitAddTransactions{
-		FinanceKitAccountID:  fkAccountID,
-		APIKeyID:             keyInfo.ID,
-		ExpectedSyncVersion:  expectedSyncVersion,
-		NextTransactionToken: nextToken,
-		Transactions:         txns,
+		FinanceKitAccountID:   fkAccountID,
+		APIKeyID:              keyInfo.ID,
+		ExpectedSyncVersion:   expectedSyncVersion,
+		NextTransactionToken:  nextToken,
+		Transactions:          txns,
+		DeletedTransactionIDs: deletedIDs,
 	}
 	if err := s.Operator.Process(ctx, action); err != nil {
 		if errors.Is(err, actions.ErrFinanceKitLinkNotFound) {
@@ -103,6 +118,8 @@ func (s *Service) PushChanges(ctx context.Context, req *financekit.PushChangesRe
 
 	return &financekit.PushChangesResponse{
 		Inserted:    action.Inserted,
+		Updated:     action.Updated,
+		Deleted:     action.Deleted,
 		Unchanged:   action.Unchanged,
 		SyncVersion: action.SyncVersion,
 	}, nil

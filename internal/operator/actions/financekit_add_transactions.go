@@ -25,18 +25,22 @@ type FinanceKitTransactionInput struct {
 	MerchantName            *string
 	MerchantCategoryCode    *int32
 	TransactionDate         time.Time
+	Pending                 bool
 	Rejected                bool
 }
 
-// FinanceKitAddTransactions idempotently inserts FinanceKit transactions for one linked account and advances its sync state.
+// FinanceKitAddTransactions idempotently inserts, updates, and deletes FinanceKit transactions for one linked account and advances its sync state.
 type FinanceKitAddTransactions struct {
-	FinanceKitAccountID  uuid.UUID
-	APIKeyID             uuid.UUID
-	ExpectedSyncVersion  *int64
-	NextTransactionToken []byte
-	Transactions         []FinanceKitTransactionInput
+	FinanceKitAccountID   uuid.UUID
+	APIKeyID              uuid.UUID
+	ExpectedSyncVersion   *int64
+	NextTransactionToken  []byte
+	Transactions          []FinanceKitTransactionInput
+	DeletedTransactionIDs []uuid.UUID
 
 	Inserted    int32
+	Updated     int32
+	Deleted     int32
 	Unchanged   int32
 	SyncVersion int64
 
@@ -66,12 +70,19 @@ func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage
 		return ErrFinanceKitSyncVersionConflict
 	}
 
-	txnIDs := make([]uuid.UUID, 0, len(a.Transactions))
+	txnIDs := make([]uuid.UUID, 0, len(a.Transactions)+len(a.DeletedTransactionIDs))
+	seenIDs := make(map[uuid.UUID]struct{}, len(a.Transactions)+len(a.DeletedTransactionIDs))
 	for _, item := range a.Transactions {
-		if item.Rejected {
-			continue
+		if _, seen := seenIDs[item.FinanceKitTransactionID]; !seen {
+			seenIDs[item.FinanceKitTransactionID] = struct{}{}
+			txnIDs = append(txnIDs, item.FinanceKitTransactionID)
 		}
-		txnIDs = append(txnIDs, item.FinanceKitTransactionID)
+	}
+	for _, delID := range a.DeletedTransactionIDs {
+		if _, seen := seenIDs[delID]; !seen {
+			seenIDs[delID] = struct{}{}
+			txnIDs = append(txnIDs, delID)
+		}
 	}
 
 	existingLinks, err := writer.FinanceKit.FindTransactionLinksByIDs(ctx, txnIDs)
@@ -80,11 +91,22 @@ func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage
 	}
 
 	for _, item := range a.Transactions {
+		existingLink, exists := existingLinks[item.FinanceKitTransactionID]
 		if item.Rejected {
-			continue
-		}
-		if _, exists := existingLinks[item.FinanceKitTransactionID]; exists {
-			a.Unchanged++
+			if exists {
+				if existingLink.AccountID != link.AccountID {
+					return fmt.Errorf("transaction %s belongs to another account", item.FinanceKitTransactionID)
+				}
+				removeAction := &FinanceKitRemoveTransaction{
+					TransactionID:           existingLink.TransactionID,
+					FinanceKitTransactionID: item.FinanceKitTransactionID,
+				}
+				if err := removeAction.Perform(ctx, writer); err != nil {
+					return err
+				}
+				delete(existingLinks, item.FinanceKitTransactionID)
+				a.Deleted++
+			}
 			continue
 		}
 
@@ -97,6 +119,30 @@ func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage
 			txName = *item.MerchantName
 		}
 
+		if exists {
+			if existingLink.AccountID != link.AccountID {
+				return fmt.Errorf("transaction %s belongs to another account", item.FinanceKitTransactionID)
+			}
+			updateAction := &FinanceKitUpdateTransaction{
+				TransactionID:           existingLink.TransactionID,
+				FinanceKitTransactionID: item.FinanceKitTransactionID,
+				Amount:                  amount,
+				Name:                    txName,
+				MerchantName:            item.MerchantName,
+				Date:                    item.TransactionDate,
+				Pending:                 item.Pending,
+			}
+			if err := updateAction.Perform(ctx, writer); err != nil {
+				return err
+			}
+			if updateAction.Updated {
+				a.Updated++
+			} else {
+				a.Unchanged++
+			}
+			continue
+		}
+
 		txID, err := writer.Transaction.Insert(ctx, &transaction.TransactionCreate{
 			AccountID:       link.AccountID,
 			CategoryID:      nil,
@@ -105,6 +151,7 @@ func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage
 			MerchantName:    item.MerchantName,
 			TransactionDate: item.TransactionDate,
 			NeedsReview:     true,
+			Pending:         item.Pending,
 		})
 		if err != nil {
 			return fmt.Errorf("inserting transaction: %w", err)
@@ -122,6 +169,25 @@ func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage
 
 		existingLinks[item.FinanceKitTransactionID] = newLink
 		a.Inserted++
+	}
+
+	for _, delID := range a.DeletedTransactionIDs {
+		existingLink, exists := existingLinks[delID]
+		if !exists {
+			continue
+		}
+		if existingLink.AccountID != link.AccountID {
+			return fmt.Errorf("transaction %s belongs to another account", delID)
+		}
+		removeAction := &FinanceKitRemoveTransaction{
+			TransactionID:           existingLink.TransactionID,
+			FinanceKitTransactionID: delID,
+		}
+		if err := removeAction.Perform(ctx, writer); err != nil {
+			return err
+		}
+		delete(existingLinks, delID)
+		a.Deleted++
 	}
 
 	syncVersion, err := writer.FinanceKit.AdvanceAccountSyncState(ctx, a.FinanceKitAccountID, a.NextTransactionToken, false)

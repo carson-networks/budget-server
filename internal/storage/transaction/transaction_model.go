@@ -28,6 +28,7 @@ func bobTransactionToTransaction(row *bobgen.Transaction) *Transaction {
 		TransactionDate: row.TransactionDate,
 		CreatedAt:       row.CreatedAt,
 		NeedsReview:     row.NeedsReview,
+		Pending:         row.Pending,
 	}
 }
 
@@ -42,6 +43,7 @@ type Transaction struct {
 	TransactionDate time.Time
 	CreatedAt       time.Time
 	NeedsReview     bool
+	Pending         bool
 }
 
 // TransactionCreate is the input for creating a new transaction.
@@ -54,6 +56,7 @@ type TransactionCreate struct {
 	MerchantName    *string   // nil inserts NULL
 	TransactionDate time.Time // defaults to now if zero
 	NeedsReview     bool
+	Pending         bool
 }
 
 // TransactionUpdate is the input for updating an existing transaction's mutable fields.
@@ -63,6 +66,7 @@ type TransactionUpdate struct {
 	TransactionName string
 	MerchantName    *string // nil clears merchant_name
 	TransactionDate time.Time
+	Pending         bool
 }
 
 // TransactionPatch changes only supplied fields in a user edit.

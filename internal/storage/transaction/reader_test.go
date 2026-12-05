@@ -66,6 +66,7 @@ func TestScanListRow_ReadsTotalCountFromSQLColumn(t *testing.T) {
 		created,
 		nil,
 		true,
+		true,
 		int64(42),
 	}}
 
@@ -77,6 +78,7 @@ func TestScanListRow_ReadsTotalCountFromSQLColumn(t *testing.T) {
 	assert.Nil(t, tx.CategoryID)
 	assert.Nil(t, tx.MerchantName)
 	assert.True(t, tx.NeedsReview)
+	assert.True(t, tx.Pending)
 	assert.Equal(t, int64(42), totalCount)
 }
 
