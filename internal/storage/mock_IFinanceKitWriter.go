@@ -48,6 +48,84 @@ func (_m *MockIFinanceKitWriter) EXPECT() *MockIFinanceKitWriter_Expecter {
 	return &MockIFinanceKitWriter_Expecter{mock: &_m.Mock}
 }
 
+// AdvanceAccountSyncState provides a mock function for the type MockIFinanceKitWriter
+func (_mock *MockIFinanceKitWriter) AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error) {
+	ret := _mock.Called(ctx, financeKitAccountID, nextToken, clearNeedsReconcile)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AdvanceAccountSyncState")
+	}
+
+	var r0 int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, []byte, bool) (int64, error)); ok {
+		return returnFunc(ctx, financeKitAccountID, nextToken, clearNeedsReconcile)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, []byte, bool) int64); ok {
+		r0 = returnFunc(ctx, financeKitAccountID, nextToken, clearNeedsReconcile)
+	} else {
+		r0 = ret.Get(0).(int64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, []byte, bool) error); ok {
+		r1 = returnFunc(ctx, financeKitAccountID, nextToken, clearNeedsReconcile)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockIFinanceKitWriter_AdvanceAccountSyncState_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AdvanceAccountSyncState'
+type MockIFinanceKitWriter_AdvanceAccountSyncState_Call struct {
+	*mock.Call
+}
+
+// AdvanceAccountSyncState is a helper method to define mock.On call
+//   - ctx context.Context
+//   - financeKitAccountID uuid.UUID
+//   - nextToken []byte
+//   - clearNeedsReconcile bool
+func (_e *MockIFinanceKitWriter_Expecter) AdvanceAccountSyncState(ctx any, financeKitAccountID any, nextToken any, clearNeedsReconcile any) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
+	return &MockIFinanceKitWriter_AdvanceAccountSyncState_Call{Call: _e.mock.On("AdvanceAccountSyncState", ctx, financeKitAccountID, nextToken, clearNeedsReconcile)}
+}
+
+func (_c *MockIFinanceKitWriter_AdvanceAccountSyncState_Call) Run(run func(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool)) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 []byte
+		if args[2] != nil {
+			arg2 = args[2].([]byte)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_AdvanceAccountSyncState_Call) Return(n int64, err error) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_AdvanceAccountSyncState_Call) RunAndReturn(run func(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error)) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateAccountLink provides a mock function for the type MockIFinanceKitWriter
 func (_mock *MockIFinanceKitWriter) CreateAccountLink(ctx context.Context, link *financekit.AccountLink) error {
 	ret := _mock.Called(ctx, link)
@@ -101,6 +179,63 @@ func (_c *MockIFinanceKitWriter_CreateAccountLink_Call) Return(err error) *MockI
 }
 
 func (_c *MockIFinanceKitWriter_CreateAccountLink_Call) RunAndReturn(run func(ctx context.Context, link *financekit.AccountLink) error) *MockIFinanceKitWriter_CreateAccountLink_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateTransactionLink provides a mock function for the type MockIFinanceKitWriter
+func (_mock *MockIFinanceKitWriter) CreateTransactionLink(ctx context.Context, link *financekit.TransactionLink) error {
+	ret := _mock.Called(ctx, link)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateTransactionLink")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *financekit.TransactionLink) error); ok {
+		r0 = returnFunc(ctx, link)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockIFinanceKitWriter_CreateTransactionLink_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateTransactionLink'
+type MockIFinanceKitWriter_CreateTransactionLink_Call struct {
+	*mock.Call
+}
+
+// CreateTransactionLink is a helper method to define mock.On call
+//   - ctx context.Context
+//   - link *financekit.TransactionLink
+func (_e *MockIFinanceKitWriter_Expecter) CreateTransactionLink(ctx any, link any) *MockIFinanceKitWriter_CreateTransactionLink_Call {
+	return &MockIFinanceKitWriter_CreateTransactionLink_Call{Call: _e.mock.On("CreateTransactionLink", ctx, link)}
+}
+
+func (_c *MockIFinanceKitWriter_CreateTransactionLink_Call) Run(run func(ctx context.Context, link *financekit.TransactionLink)) *MockIFinanceKitWriter_CreateTransactionLink_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *financekit.TransactionLink
+		if args[1] != nil {
+			arg1 = args[1].(*financekit.TransactionLink)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_CreateTransactionLink_Call) Return(err error) *MockIFinanceKitWriter_CreateTransactionLink_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_CreateTransactionLink_Call) RunAndReturn(run func(ctx context.Context, link *financekit.TransactionLink) error) *MockIFinanceKitWriter_CreateTransactionLink_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -294,6 +429,74 @@ func (_c *MockIFinanceKitWriter_FindAccountLinkForUpdate_Call) Return(accountLin
 }
 
 func (_c *MockIFinanceKitWriter_FindAccountLinkForUpdate_Call) RunAndReturn(run func(ctx context.Context, financeKitAccountID uuid.UUID) (*financekit.AccountLink, error)) *MockIFinanceKitWriter_FindAccountLinkForUpdate_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// FindTransactionLinksByIDs provides a mock function for the type MockIFinanceKitWriter
+func (_mock *MockIFinanceKitWriter) FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*financekit.TransactionLink, error) {
+	ret := _mock.Called(ctx, financeKitTxnIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindTransactionLinksByIDs")
+	}
+
+	var r0 map[uuid.UUID]*financekit.TransactionLink
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []uuid.UUID) (map[uuid.UUID]*financekit.TransactionLink, error)); ok {
+		return returnFunc(ctx, financeKitTxnIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []uuid.UUID) map[uuid.UUID]*financekit.TransactionLink); ok {
+		r0 = returnFunc(ctx, financeKitTxnIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[uuid.UUID]*financekit.TransactionLink)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, financeKitTxnIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockIFinanceKitWriter_FindTransactionLinksByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindTransactionLinksByIDs'
+type MockIFinanceKitWriter_FindTransactionLinksByIDs_Call struct {
+	*mock.Call
+}
+
+// FindTransactionLinksByIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - financeKitTxnIDs []uuid.UUID
+func (_e *MockIFinanceKitWriter_Expecter) FindTransactionLinksByIDs(ctx any, financeKitTxnIDs any) *MockIFinanceKitWriter_FindTransactionLinksByIDs_Call {
+	return &MockIFinanceKitWriter_FindTransactionLinksByIDs_Call{Call: _e.mock.On("FindTransactionLinksByIDs", ctx, financeKitTxnIDs)}
+}
+
+func (_c *MockIFinanceKitWriter_FindTransactionLinksByIDs_Call) Run(run func(ctx context.Context, financeKitTxnIDs []uuid.UUID)) *MockIFinanceKitWriter_FindTransactionLinksByIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].([]uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_FindTransactionLinksByIDs_Call) Return(uUIDToTransactionLink map[uuid.UUID]*financekit.TransactionLink, err error) *MockIFinanceKitWriter_FindTransactionLinksByIDs_Call {
+	_c.Call.Return(uUIDToTransactionLink, err)
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_FindTransactionLinksByIDs_Call) RunAndReturn(run func(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*financekit.TransactionLink, error)) *MockIFinanceKitWriter_FindTransactionLinksByIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }

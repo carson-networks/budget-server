@@ -1,0 +1,284 @@
+package actions
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/gofrs/uuid/v5"
+	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/carson-networks/budget-server/internal/storage"
+	apikeystore "github.com/carson-networks/budget-server/internal/storage/apikey"
+	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
+	"github.com/carson-networks/budget-server/internal/storage/transaction"
+)
+
+func TestFinanceKitAddTransactions_UnlinkedAccount(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkAccountID := uuid.Must(uuid.NewV4())
+	w.FinanceKit.(*storage.MockIFinanceKitWriter).EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(nil, nil)
+
+	action := &FinanceKitAddTransactions{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            uuid.Must(uuid.NewV4()),
+	}
+	err := action.Perform(context.Background(), w)
+	require.ErrorIs(t, err, ErrFinanceKitLinkNotFound)
+}
+
+func TestFinanceKitAddTransactions_OwnedByAnotherKey(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	callerKeyID := uuid.Must(uuid.NewV4())
+	ownerKeyID := uuid.Must(uuid.NewV4())
+
+	w.FinanceKit.(*storage.MockIFinanceKitWriter).EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            ownerKeyID,
+		}, nil)
+	w.APIKeys.(*storage.MockIAPIKeyWriter).EXPECT().
+		FindByID(mock.Anything, ownerKeyID).
+		Return(&apikeystore.APIKey{ID: ownerKeyID, Name: "Other Phone"}, nil)
+
+	action := &FinanceKitAddTransactions{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            callerKeyID,
+	}
+	err := action.Perform(context.Background(), w)
+	var ownedErr *AccountOwnedByAnotherKeyError
+	require.ErrorAs(t, err, &ownedErr)
+	assert.Equal(t, "Other Phone", ownedErr.OwnerKeyName)
+}
+
+func TestFinanceKitAddTransactions_StaleSyncVersion(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	expectedVersion := int64(2)
+
+	w.FinanceKit.(*storage.MockIFinanceKitWriter).EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         3,
+		}, nil)
+
+	action := &FinanceKitAddTransactions{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            keyID,
+		ExpectedSyncVersion: &expectedVersion,
+		Transactions: []FinanceKitTransactionInput{
+			{
+				FinanceKitTransactionID: uuid.Must(uuid.NewV4()),
+				Amount:                  decimal.RequireFromString("12.34"),
+				Description:             "Coffee",
+				TransactionDate:         time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC),
+			},
+		},
+	}
+	err := action.Perform(context.Background(), w)
+	require.ErrorIs(t, err, ErrFinanceKitSyncVersionConflict)
+	assert.Equal(t, int32(0), action.Inserted)
+	assert.Equal(t, int32(0), action.Unchanged)
+}
+
+func TestFinanceKitAddTransactions_MixedBatchSignAndNameFallback(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	expectedVersion := int64(4)
+	nextToken := []byte("tok-next")
+
+	debitFKID := uuid.Must(uuid.NewV4())
+	creditFKID := uuid.Must(uuid.NewV4())
+	existingFKID := uuid.Must(uuid.NewV4())
+	rejectedFKID := uuid.Must(uuid.NewV4())
+
+	debitTxID := uuid.Must(uuid.NewV4())
+	creditTxID := uuid.Must(uuid.NewV4())
+	existingTxID := uuid.Must(uuid.NewV4())
+
+	merchantName := "Blue Bottle"
+	mcc := int32(5814)
+	txDate1 := time.Date(2026, 3, 1, 9, 30, 0, 0, time.UTC)
+	txDate2 := time.Date(2026, 3, 2, 14, 0, 0, 0, time.UTC)
+
+	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	txMock := w.Transaction.(*storage.MockITransactionWriter)
+
+	fkMock.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         4,
+		}, nil)
+	fkMock.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{debitFKID, creditFKID, existingFKID}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{
+			existingFKID: {
+				FinanceKitTransactionID: existingFKID,
+				TransactionID:           existingTxID,
+				AccountID:               accountID,
+			},
+		}, nil)
+
+	txMock.EXPECT().
+		Insert(mock.Anything, mock.MatchedBy(func(c *transaction.TransactionCreate) bool {
+			return c.AccountID == accountID &&
+				c.CategoryID == nil &&
+				c.Amount.Equal(decimal.RequireFromString("-6.50")) &&
+				c.TransactionName == "Blue Bottle" &&
+				c.MerchantName != nil && *c.MerchantName == "Blue Bottle" &&
+				c.TransactionDate.Equal(txDate1) &&
+				c.NeedsReview
+		})).
+		Return(debitTxID, nil).
+		Once()
+	fkMock.EXPECT().
+		CreateTransactionLink(mock.Anything, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == debitFKID &&
+				l.TransactionID == debitTxID &&
+				l.AccountID == accountID &&
+				l.MerchantCategoryCode != nil && *l.MerchantCategoryCode == mcc
+		})).
+		Return(nil).
+		Once()
+
+	txMock.EXPECT().
+		Insert(mock.Anything, mock.MatchedBy(func(c *transaction.TransactionCreate) bool {
+			return c.AccountID == accountID &&
+				c.CategoryID == nil &&
+				c.Amount.Equal(decimal.RequireFromString("25.00")) &&
+				c.TransactionName == "APPLE CASH DEPOSIT" &&
+				c.MerchantName == nil &&
+				c.TransactionDate.Equal(txDate2) &&
+				c.NeedsReview
+		})).
+		Return(creditTxID, nil).
+		Once()
+	fkMock.EXPECT().
+		CreateTransactionLink(mock.Anything, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == creditFKID &&
+				l.TransactionID == creditTxID &&
+				l.AccountID == accountID &&
+				l.MerchantCategoryCode == nil
+		})).
+		Return(nil).
+		Once()
+
+	fkMock.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, nextToken, false).
+		Return(int64(5), nil)
+
+	action := &FinanceKitAddTransactions{
+		FinanceKitAccountID:  fkAccountID,
+		APIKeyID:             keyID,
+		ExpectedSyncVersion:  &expectedVersion,
+		NextTransactionToken: nextToken,
+		Transactions: []FinanceKitTransactionInput{
+			{
+				FinanceKitTransactionID: debitFKID,
+				Amount:                  decimal.RequireFromString("6.50"),
+				IsCredit:                false,
+				Description:             "BLUE BOTTLE COFFEE",
+				MerchantName:            &merchantName,
+				MerchantCategoryCode:    &mcc,
+				TransactionDate:         txDate1,
+			},
+			{
+				FinanceKitTransactionID: creditFKID,
+				Amount:                  decimal.RequireFromString("25.00"),
+				IsCredit:                true,
+				Description:             "APPLE CASH DEPOSIT",
+				TransactionDate:         txDate2,
+			},
+			{
+				FinanceKitTransactionID: existingFKID,
+				Amount:                  decimal.RequireFromString("10.00"),
+				IsCredit:                false,
+				Description:             "ALREADY LINKED",
+				TransactionDate:         txDate1,
+			},
+			{
+				FinanceKitTransactionID: rejectedFKID,
+				Amount:                  decimal.RequireFromString("99.00"),
+				IsCredit:                false,
+				Description:             "REJECTED",
+				TransactionDate:         txDate1,
+				Rejected:                true,
+			},
+		},
+	}
+
+	err := action.Perform(context.Background(), w)
+	require.NoError(t, err)
+	assert.Equal(t, int32(2), action.Inserted)
+	assert.Equal(t, int32(1), action.Unchanged)
+	assert.Equal(t, int64(5), action.SyncVersion)
+}
+
+func TestFinanceKitAddTransactions_RepeatedBatchAllUnchanged(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	fkTxnID := uuid.Must(uuid.NewV4())
+
+	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	fkMock.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         1,
+		}, nil)
+	fkMock.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{fkTxnID}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{
+			fkTxnID: {
+				FinanceKitTransactionID: fkTxnID,
+				TransactionID:           uuid.Must(uuid.NewV4()),
+				AccountID:               accountID,
+			},
+		}, nil)
+	fkMock.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
+		Return(int64(2), nil)
+
+	action := &FinanceKitAddTransactions{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            keyID,
+		Transactions: []FinanceKitTransactionInput{
+			{
+				FinanceKitTransactionID: fkTxnID,
+				Amount:                  decimal.RequireFromString("10.00"),
+				IsCredit:                false,
+				Description:             "COFFEE",
+				TransactionDate:         time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC),
+			},
+		},
+	}
+
+	err := action.Perform(context.Background(), w)
+	require.NoError(t, err)
+	assert.Equal(t, int32(0), action.Inserted)
+	assert.Equal(t, int32(1), action.Unchanged)
+	assert.Equal(t, int64(2), action.SyncVersion)
+}

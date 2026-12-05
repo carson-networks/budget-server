@@ -2,18 +2,17 @@ package v1FinanceKit
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
+	"fmt"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/gofrs/uuid/v5"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/carson-networks/budget-server/internal/auth"
 	account "github.com/carson-networks/budget-server/internal/connecthandlers/gen/account/v1"
@@ -49,20 +48,6 @@ func TestService_GetStatus_Authenticated(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Test iPhone", res.GetKeyName())
 	assert.Equal(t, version.Version, res.GetServerVersion())
-}
-
-func TestService_RemainingRPCsAreUnimplemented(t *testing.T) {
-	connectServer := connect.NewServer()
-	financekit.RegisterFinanceKitServiceHandler(connectServer, &Service{})
-	mux := http.NewServeMux()
-	connecthttp.Mount(mux, connectServer)
-	server := httptest.NewServer(mux)
-	defer server.Close()
-	client := financekit.NewFinanceKitServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL)))
-
-	_, err := client.PushChanges(context.Background(), &financekit.PushChangesRequest{})
-	require.Error(t, err)
-	assert.Equal(t, connect.CodeUnimplemented, connect.CodeOf(err))
 }
 
 func TestBuildListAccountsResponse_ExcludesManualAndPlaidAndMapsOwnership(t *testing.T) {
@@ -339,4 +324,166 @@ func TestService_ResetAccountSync_SuccessAndErrors(t *testing.T) {
 	_, err = svc.ResetAccountSync(ctx, &financekit.ResetAccountSyncRequest{FinancekitAccountId: "bad-uuid"})
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
+func TestService_PushChanges_Unauthenticated(t *testing.T) {
+	svc := &Service{}
+	_, err := svc.PushChanges(context.Background(), &financekit.PushChangesRequest{
+		FinancekitAccountId: uuid.Must(uuid.NewV4()).String(),
+	})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+}
+
+func TestService_PushChanges_ValidationErrors(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4()).String()
+	txnID := uuid.Must(uuid.NewV4()).String()
+	now := timestamppb.Now()
+	ctx := authContext(uuid.Must(uuid.NewV4()), "Test iPhone")
+	svc := &Service{}
+
+	tooMany := make([]*financekit.WalletTransaction, 501)
+	for i := range tooMany {
+		tooMany[i] = &financekit.WalletTransaction{
+			Id:              uuid.Must(uuid.NewV4()).String(),
+			Amount:          "1.00",
+			Description:     fmt.Sprintf("item-%d", i),
+			TransactionDate: now,
+		}
+	}
+
+	cases := []struct {
+		name string
+		req  *financekit.PushChangesRequest
+	}{
+		{
+			name: "invalid account uuid",
+			req:  &financekit.PushChangesRequest{FinancekitAccountId: "bad-uuid"},
+		},
+		{
+			name: "more than 500 transactions",
+			req: &financekit.PushChangesRequest{
+				FinancekitAccountId:  fkID,
+				UpsertedTransactions: tooMany,
+			},
+		},
+		{
+			name: "invalid transaction uuid",
+			req: &financekit.PushChangesRequest{
+				FinancekitAccountId: fkID,
+				UpsertedTransactions: []*financekit.WalletTransaction{
+					{Id: "bad-txn-uuid", Amount: "5.00", TransactionDate: now},
+				},
+			},
+		},
+		{
+			name: "negative amount",
+			req: &financekit.PushChangesRequest{
+				FinancekitAccountId: fkID,
+				UpsertedTransactions: []*financekit.WalletTransaction{
+					{Id: txnID, Amount: "-5.00", TransactionDate: now},
+				},
+			},
+		},
+		{
+			name: "invalid amount",
+			req: &financekit.PushChangesRequest{
+				FinancekitAccountId: fkID,
+				UpsertedTransactions: []*financekit.WalletTransaction{
+					{Id: txnID, Amount: "abc", TransactionDate: now},
+				},
+			},
+		},
+		{
+			name: "missing transaction_date",
+			req: &financekit.PushChangesRequest{
+				FinancekitAccountId: fkID,
+				UpsertedTransactions: []*financekit.WalletTransaction{
+					{Id: txnID, Amount: "5.00"},
+				},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := svc.PushChanges(ctx, tc.req)
+			require.Error(t, err)
+			assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+		})
+	}
+}
+
+func TestService_PushChanges_SuccessAndErrors(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	txnID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	ctx := authContext(keyID, "Test iPhone")
+	expectedVersion := int64(2)
+	nextToken := []byte("tok-next")
+	merchant := "Coffee Shop"
+	mcc := int32(5814)
+	txDate := timestamppb.New(time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC))
+
+	mockOp := &operator.MockIProcessor{}
+	mockOp.On("Process", mock.Anything, mock.MatchedBy(func(a *actions.FinanceKitAddTransactions) bool {
+		return a.FinanceKitAccountID == fkID &&
+			a.APIKeyID == keyID &&
+			a.ExpectedSyncVersion != nil && *a.ExpectedSyncVersion == 2 &&
+			string(a.NextTransactionToken) == "tok-next" &&
+			len(a.Transactions) == 1 &&
+			a.Transactions[0].FinanceKitTransactionID == txnID &&
+			a.Transactions[0].Amount.Equal(decimal.RequireFromString("4.50")) &&
+			!a.Transactions[0].IsCredit &&
+			a.Transactions[0].MerchantName != nil && *a.Transactions[0].MerchantName == merchant &&
+			a.Transactions[0].MerchantCategoryCode != nil && *a.Transactions[0].MerchantCategoryCode == mcc
+	})).Run(func(args mock.Arguments) {
+		a := args.Get(1).(*actions.FinanceKitAddTransactions)
+		a.Inserted = 1
+		a.Unchanged = 0
+		a.SyncVersion = 3
+	}).Return(nil).Once()
+
+	svc := &Service{Deps: connecthandlers.Deps{Operator: mockOp}}
+	req := &financekit.PushChangesRequest{
+		FinancekitAccountId:  fkID.String(),
+		ExpectedSyncVersion:  &expectedVersion,
+		NextTransactionToken: nextToken,
+		UpsertedTransactions: []*financekit.WalletTransaction{
+			{
+				Id:                   txnID.String(),
+				Amount:               "4.50",
+				IsCredit:             false,
+				Description:          "COFFEE SHOP",
+				MerchantName:         &merchant,
+				MerchantCategoryCode: &mcc,
+				TransactionDate:      txDate,
+				Status:               financekit.TransactionStatus_TRANSACTION_STATUS_BOOKED,
+			},
+		},
+	}
+
+	res, err := svc.PushChanges(ctx, req)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), res.GetInserted())
+	assert.Equal(t, int32(0), res.GetUnchanged())
+	assert.Equal(t, int64(3), res.GetSyncVersion())
+
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitAddTransactions")).
+		Return(actions.ErrFinanceKitLinkNotFound).Once()
+	_, err = svc.PushChanges(ctx, req)
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitAddTransactions")).
+		Return(&actions.AccountOwnedByAnotherKeyError{OwnerKeyName: "Phone A"}).Once()
+	_, err = svc.PushChanges(ctx, req)
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitAddTransactions")).
+		Return(actions.ErrFinanceKitSyncVersionConflict).Once()
+	_, err = svc.PushChanges(ctx, req)
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeAborted, connect.CodeOf(err))
 }

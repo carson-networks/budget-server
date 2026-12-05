@@ -78,3 +78,35 @@ func convertAccountLinks(rows bobgen.FinancekitAccountLinkSlice) []*AccountLink 
 	}
 	return out
 }
+
+func (r *Reader) FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*TransactionLink, error) {
+	if len(financeKitTxnIDs) == 0 {
+		return map[uuid.UUID]*TransactionLink{}, nil
+	}
+	rows, err := bobgen.FinancekitTransactionLinks.Query(
+		bobgen.SelectWhere.FinancekitTransactionLinks.FinancekitTransactionID.In(financeKitTxnIDs...),
+	).All(ctx, r.exec)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]*TransactionLink, len(rows))
+	for _, row := range rows {
+		out[row.FinancekitTransactionID] = bobTransactionLinkToModel(row)
+	}
+	return out, nil
+}
+
+func bobTransactionLinkToModel(row *bobgen.FinancekitTransactionLink) *TransactionLink {
+	var mcc *int32
+	if v, ok := row.MerchantCategoryCode.Get(); ok {
+		mcc = &v
+	}
+	return &TransactionLink{
+		FinanceKitTransactionID: row.FinancekitTransactionID,
+		TransactionID:           row.TransactionID,
+		AccountID:               row.AccountID,
+		MerchantCategoryCode:    mcc,
+		CreatedAt:               row.CreatedAt,
+		UpdatedAt:               row.UpdatedAt,
+	}
+}

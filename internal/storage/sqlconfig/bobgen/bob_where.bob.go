@@ -17,38 +17,41 @@ var (
 )
 
 func Where[Q psql.Filterable]() struct {
-	Accounts               accountWhere[Q]
-	APIKeys                apiKeyWhere[Q]
-	Budgets                budgetWhere[Q]
-	Categories             categoryWhere[Q]
-	FinancekitAccountLinks financekitAccountLinkWhere[Q]
-	PlaidAccountLinks      plaidAccountLinkWhere[Q]
-	PlaidItems             plaidItemWhere[Q]
-	PlaidTransactionLinks  plaidTransactionLinkWhere[Q]
-	Syncs                  syncWhere[Q]
-	Transactions           transactionWhere[Q]
+	Accounts                   accountWhere[Q]
+	APIKeys                    apiKeyWhere[Q]
+	Budgets                    budgetWhere[Q]
+	Categories                 categoryWhere[Q]
+	FinancekitAccountLinks     financekitAccountLinkWhere[Q]
+	FinancekitTransactionLinks financekitTransactionLinkWhere[Q]
+	PlaidAccountLinks          plaidAccountLinkWhere[Q]
+	PlaidItems                 plaidItemWhere[Q]
+	PlaidTransactionLinks      plaidTransactionLinkWhere[Q]
+	Syncs                      syncWhere[Q]
+	Transactions               transactionWhere[Q]
 } {
 	return struct {
-		Accounts               accountWhere[Q]
-		APIKeys                apiKeyWhere[Q]
-		Budgets                budgetWhere[Q]
-		Categories             categoryWhere[Q]
-		FinancekitAccountLinks financekitAccountLinkWhere[Q]
-		PlaidAccountLinks      plaidAccountLinkWhere[Q]
-		PlaidItems             plaidItemWhere[Q]
-		PlaidTransactionLinks  plaidTransactionLinkWhere[Q]
-		Syncs                  syncWhere[Q]
-		Transactions           transactionWhere[Q]
+		Accounts                   accountWhere[Q]
+		APIKeys                    apiKeyWhere[Q]
+		Budgets                    budgetWhere[Q]
+		Categories                 categoryWhere[Q]
+		FinancekitAccountLinks     financekitAccountLinkWhere[Q]
+		FinancekitTransactionLinks financekitTransactionLinkWhere[Q]
+		PlaidAccountLinks          plaidAccountLinkWhere[Q]
+		PlaidItems                 plaidItemWhere[Q]
+		PlaidTransactionLinks      plaidTransactionLinkWhere[Q]
+		Syncs                      syncWhere[Q]
+		Transactions               transactionWhere[Q]
 	}{
-		Accounts:               buildAccountWhere[Q](Accounts.Columns),
-		APIKeys:                buildAPIKeyWhere[Q](APIKeys.Columns),
-		Budgets:                buildBudgetWhere[Q](Budgets.Columns),
-		Categories:             buildCategoryWhere[Q](Categories.Columns),
-		FinancekitAccountLinks: buildFinancekitAccountLinkWhere[Q](FinancekitAccountLinks.Columns),
-		PlaidAccountLinks:      buildPlaidAccountLinkWhere[Q](PlaidAccountLinks.Columns),
-		PlaidItems:             buildPlaidItemWhere[Q](PlaidItems.Columns),
-		PlaidTransactionLinks:  buildPlaidTransactionLinkWhere[Q](PlaidTransactionLinks.Columns),
-		Syncs:                  buildSyncWhere[Q](Syncs.Columns),
-		Transactions:           buildTransactionWhere[Q](Transactions.Columns),
+		Accounts:                   buildAccountWhere[Q](Accounts.Columns),
+		APIKeys:                    buildAPIKeyWhere[Q](APIKeys.Columns),
+		Budgets:                    buildBudgetWhere[Q](Budgets.Columns),
+		Categories:                 buildCategoryWhere[Q](Categories.Columns),
+		FinancekitAccountLinks:     buildFinancekitAccountLinkWhere[Q](FinancekitAccountLinks.Columns),
+		FinancekitTransactionLinks: buildFinancekitTransactionLinkWhere[Q](FinancekitTransactionLinks.Columns),
+		PlaidAccountLinks:          buildPlaidAccountLinkWhere[Q](PlaidAccountLinks.Columns),
+		PlaidItems:                 buildPlaidItemWhere[Q](PlaidItems.Columns),
+		PlaidTransactionLinks:      buildPlaidTransactionLinkWhere[Q](PlaidTransactionLinks.Columns),
+		Syncs:                      buildSyncWhere[Q](Syncs.Columns),
+		Transactions:               buildTransactionWhere[Q](Transactions.Columns),
 	}
 }
