@@ -13,6 +13,7 @@ import (
 
 	"github.com/carson-networks/budget-server/internal/storage"
 	"github.com/carson-networks/budget-server/internal/storage/account"
+	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 )
 
 func TestFinanceKitSetAccountBalance_LiabilityBookedOnlyAndSign(t *testing.T) {
@@ -60,11 +61,18 @@ func TestFinanceKitSetAccountBalance_LiabilityBookedOnlyAndSign(t *testing.T) {
 				Once()
 
 			if tc.wantUpdated {
+				w.Sync.(*storage.MockISyncWriter).EXPECT().
+					FindByAccountID(mock.Anything, accID).
+					Return(&syncstore.Sync{AccountID: accID}, nil).
+					Once()
 				accMock.EXPECT().
 					Update(mock.Anything, accID, mock.MatchedBy(func(u *account.AccountUpdate) bool {
-						return u.Balance != nil && u.Balance.Equal(decimal.RequireFromString(tc.wantBalance)) &&
-							u.BalanceAsOf != nil && u.BalanceAsOf.Equal(t0)
+						return u.Balance != nil && u.Balance.Equal(decimal.RequireFromString(tc.wantBalance))
 					})).
+					Return(nil).
+					Once()
+				w.Sync.(*storage.MockISyncWriter).EXPECT().
+					SetBalanceAsOf(mock.Anything, accID, t0).
 					Return(nil).
 					Once()
 			}
@@ -120,11 +128,18 @@ func TestFinanceKitSetAccountBalance_AssetBookedFallbackAndSign(t *testing.T) {
 				FindByIDForUpdate(mock.Anything, accID).
 				Return(&account.Account{ID: accID, Type: account.AccountTypeCash}, nil).
 				Once()
+			w.Sync.(*storage.MockISyncWriter).EXPECT().
+				FindByAccountID(mock.Anything, accID).
+				Return(&syncstore.Sync{AccountID: accID}, nil).
+				Once()
 			accMock.EXPECT().
 				Update(mock.Anything, accID, mock.MatchedBy(func(u *account.AccountUpdate) bool {
-					return u.Balance != nil && u.Balance.Equal(decimal.RequireFromString(tc.wantBalance)) &&
-						u.BalanceAsOf != nil && u.BalanceAsOf.Equal(t0)
+					return u.Balance != nil && u.Balance.Equal(decimal.RequireFromString(tc.wantBalance))
 				})).
+				Return(nil).
+				Once()
+			w.Sync.(*storage.MockISyncWriter).EXPECT().
+				SetBalanceAsOf(mock.Anything, accID, t0).
 				Return(nil).
 				Once()
 
@@ -148,8 +163,14 @@ func TestFinanceKitSetAccountBalance_StaleAsOfIgnored(t *testing.T) {
 	w.Account.(*storage.MockIAccountWriter).EXPECT().
 		FindByIDForUpdate(mock.Anything, accID).
 		Return(&account.Account{
-			ID:          accID,
-			Type:        account.AccountTypeCash,
+			ID:   accID,
+			Type: account.AccountTypeCash,
+		}, nil).
+		Once()
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		FindByAccountID(mock.Anything, accID).
+		Return(&syncstore.Sync{
+			AccountID:   accID,
 			BalanceAsOf: &existingAsOf,
 		}, nil).
 		Once()

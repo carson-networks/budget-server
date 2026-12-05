@@ -18,7 +18,6 @@ type Account struct {
 	Balance         decimal.Decimal
 	StartingBalance decimal.Decimal
 	CreditLimit     *decimal.Decimal
-	BalanceAsOf     *time.Time
 	CreatedAt       time.Time
 }
 
@@ -55,7 +54,6 @@ type AccountUpdate struct {
 	StartingBalance *decimal.Decimal
 	Balance         *decimal.Decimal
 	CreditLimit     *decimal.Decimal
-	BalanceAsOf     *time.Time
 }
 
 // IAccountTable defines the interface for account storage operations.
@@ -82,10 +80,6 @@ func bobAccountToAccount(row *bobgen.Account) *Account {
 	if v, ok := row.CreditLimit.Get(); ok {
 		creditLimit = &v
 	}
-	var balanceAsOf *time.Time
-	if v, ok := row.BalanceAsOf.Get(); ok {
-		balanceAsOf = &v
-	}
 	return &Account{
 		ID:              row.ID,
 		Name:            row.Name,
@@ -94,7 +88,6 @@ func bobAccountToAccount(row *bobgen.Account) *Account {
 		Balance:         row.Balance,
 		StartingBalance: row.StartingBalance,
 		CreditLimit:     creditLimit,
-		BalanceAsOf:     balanceAsOf,
 		CreatedAt:       row.CreatedAt,
 	}
 }

@@ -60,6 +60,15 @@ var Syncs = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		BalanceAsOf: column{
+			Name:      "balance_as_of",
+			DBType:    "timestamp with time zone",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: syncIndexes{
 		SyncsPkey: index{
@@ -123,11 +132,12 @@ type syncColumns struct {
 	CreatedAt    column
 	UpdatedAt    column
 	LastSyncedAt column
+	BalanceAsOf  column
 }
 
 func (c syncColumns) AsSlice() []column {
 	return []column{
-		c.AccountID, c.SyncType, c.CreatedAt, c.UpdatedAt, c.LastSyncedAt,
+		c.AccountID, c.SyncType, c.CreatedAt, c.UpdatedAt, c.LastSyncedAt, c.BalanceAsOf,
 	}
 }
 

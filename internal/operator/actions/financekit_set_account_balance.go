@@ -58,13 +58,20 @@ func (a *FinanceKitSetAccountBalance) Perform(ctx context.Context, writer *stora
 		update.CreditLimit = a.CreditLimit
 	}
 
+	var balanceAsOf *time.Time
 	if a.BalanceSnapshot != nil {
 		entry := selectBalanceEntry(acc.Type, a.BalanceSnapshot)
-		if entry != nil && (acc.BalanceAsOf == nil || !entry.AsOf.Before(*acc.BalanceAsOf)) {
-			bal := mapBalanceSign(acc.Type, entry)
-			asOf := entry.AsOf
-			update.Balance = &bal
-			update.BalanceAsOf = &asOf
+		if entry != nil {
+			syncRow, err := writer.Sync.FindByAccountID(ctx, a.AccountID)
+			if err != nil {
+				return fmt.Errorf("finding sync record: %w", err)
+			}
+			if syncRow == nil || syncRow.BalanceAsOf == nil || !entry.AsOf.Before(*syncRow.BalanceAsOf) {
+				bal := mapBalanceSign(acc.Type, entry)
+				asOf := entry.AsOf
+				update.Balance = &bal
+				balanceAsOf = &asOf
+			}
 		}
 	}
 
@@ -74,6 +81,11 @@ func (a *FinanceKitSetAccountBalance) Perform(ctx context.Context, writer *stora
 
 	if err := writer.Account.Update(ctx, a.AccountID, update); err != nil {
 		return fmt.Errorf("updating account balance: %w", err)
+	}
+	if balanceAsOf != nil {
+		if err := writer.Sync.SetBalanceAsOf(ctx, a.AccountID, *balanceAsOf); err != nil {
+			return fmt.Errorf("updating sync balance_as_of: %w", err)
+		}
 	}
 	a.Updated = true
 	return nil

@@ -38,7 +38,6 @@ type Account struct {
 	StartingBalance decimal.Decimal           `db:"starting_balance" `
 	CreatedAt       time.Time                 `db:"created_at" `
 	CreditLimit     null.Val[decimal.Decimal] `db:"credit_limit" `
-	BalanceAsOf     null.Val[time.Time]       `db:"balance_as_of" `
 
 	R accountR `db:"-" `
 
@@ -79,7 +78,7 @@ type accountRLoaded struct {
 
 func buildAccountColumns(tableName string) accountColumns {
 	columnsExpr := expr.NewColumnsExpr(
-		"id", "name", "type", "sub_type", "balance", "starting_balance", "created_at", "credit_limit", "balance_as_of",
+		"id", "name", "type", "sub_type", "balance", "starting_balance", "created_at", "credit_limit",
 	)
 
 	if tableName != "" {
@@ -97,7 +96,6 @@ func buildAccountColumns(tableName string) accountColumns {
 		StartingBalance: buildAccountColumn(tableName, "starting_balance"),
 		CreatedAt:       buildAccountColumn(tableName, "created_at"),
 		CreditLimit:     buildAccountColumn(tableName, "credit_limit"),
-		BalanceAsOf:     buildAccountColumn(tableName, "balance_as_of"),
 	}
 }
 
@@ -112,7 +110,6 @@ type accountColumns struct {
 	StartingBalance accountColumn
 	CreatedAt       accountColumn
 	CreditLimit     accountColumn
-	BalanceAsOf     accountColumn
 }
 
 // Alias returns the current table alias for the columns set.
@@ -166,11 +163,10 @@ type AccountSetter struct {
 	StartingBalance omit.Val[decimal.Decimal]     `db:"starting_balance" `
 	CreatedAt       omit.Val[time.Time]           `db:"created_at" `
 	CreditLimit     omitnull.Val[decimal.Decimal] `db:"credit_limit" `
-	BalanceAsOf     omitnull.Val[time.Time]       `db:"balance_as_of" `
 }
 
 func (s AccountSetter) SetColumns() []string {
-	vals := make([]string, 0, 9)
+	vals := make([]string, 0, 8)
 	if s.ID.IsValue() {
 		vals = append(vals, "id")
 	}
@@ -194,9 +190,6 @@ func (s AccountSetter) SetColumns() []string {
 	}
 	if s.CreditLimit.IsValue() || s.CreditLimit.IsNull() {
 		vals = append(vals, "credit_limit")
-	}
-	if s.BalanceAsOf.IsValue() || s.BalanceAsOf.IsNull() {
-		vals = append(vals, "balance_as_of")
 	}
 	return vals
 }
@@ -225,9 +218,6 @@ func (s AccountSetter) Overwrite(t *Account) {
 	}
 	if s.CreditLimit.IsValue() || s.CreditLimit.IsNull() {
 		t.CreditLimit = s.CreditLimit.MustGetNull()
-	}
-	if s.BalanceAsOf.IsValue() || s.BalanceAsOf.IsNull() {
-		t.BalanceAsOf = s.BalanceAsOf.MustGetNull()
 	}
 }
 
@@ -277,11 +267,6 @@ func (s *AccountSetter) Apply(q *dialect.InsertQuery) {
 				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
 			}
 			return psql.Arg(s.CreditLimit.MustGetNull()).WriteSQL(ctx, w, d, start)
-		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
-			if s.BalanceAsOf.IsUnset() {
-				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
-			}
-			return psql.Arg(s.BalanceAsOf.MustGetNull()).WriteSQL(ctx, w, d, start)
 		}))
 }
 
@@ -290,7 +275,7 @@ func (s AccountSetter) UpdateMod() bob.Mod[*dialect.UpdateQuery] {
 }
 
 func (s AccountSetter) Expressions(prefix ...string) []bob.Expression {
-	exprs := make([]bob.Expression, 0, 9)
+	exprs := make([]bob.Expression, 0, 8)
 
 	if s.ID.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
@@ -348,13 +333,6 @@ func (s AccountSetter) Expressions(prefix ...string) []bob.Expression {
 		}})
 	}
 
-	if s.BalanceAsOf.IsValue() || s.BalanceAsOf.IsNull() {
-		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
-			psql.Quote(append(prefix, "balance_as_of")...),
-			psql.Arg(s.BalanceAsOf),
-		}})
-	}
-
 	return exprs
 }
 
@@ -365,7 +343,7 @@ func accountScanMapper(ctx context.Context, cols []string) (scan.BeforeFunc, fun
 		idx int
 		dst func(o *Account) any
 	}
-	targets := make([]target, 0, 9)
+	targets := make([]target, 0, 8)
 	for i, col := range cols {
 		switch col {
 		case "id":
@@ -384,8 +362,6 @@ func accountScanMapper(ctx context.Context, cols []string) (scan.BeforeFunc, fun
 			targets = append(targets, target{i, func(o *Account) any { return &o.CreatedAt }})
 		case "credit_limit":
 			targets = append(targets, target{i, func(o *Account) any { return &o.CreditLimit }})
-		case "balance_as_of":
-			targets = append(targets, target{i, func(o *Account) any { return &o.BalanceAsOf }})
 		}
 	}
 
@@ -1124,7 +1100,6 @@ type accountWhere[Q psql.Filterable] struct {
 	StartingBalance psql.WhereMod[Q, decimal.Decimal]
 	CreatedAt       psql.WhereMod[Q, time.Time]
 	CreditLimit     psql.WhereNullMod[Q, decimal.Decimal]
-	BalanceAsOf     psql.WhereNullMod[Q, time.Time]
 	R               accountWhereR[Q]
 }
 
@@ -1143,7 +1118,6 @@ func buildAccountWhere[Q psql.Filterable](cols accountColumns) accountWhere[Q] {
 		StartingBalance: psql.Where[Q, decimal.Decimal](cols.StartingBalance.Expression),
 		CreatedAt:       psql.Where[Q, time.Time](cols.CreatedAt.Expression),
 		CreditLimit:     psql.WhereNull[Q, decimal.Decimal](cols.CreditLimit.Expression),
-		BalanceAsOf:     psql.WhereNull[Q, time.Time](cols.BalanceAsOf.Expression),
 		R:               accountWhereR[Q]{cols: cols},
 	}
 }
@@ -1237,7 +1211,6 @@ type accountPreloadBuf struct {
 	StartingBalance null.Val[decimal.Decimal]
 	CreatedAt       null.Val[time.Time]
 	CreditLimit     null.Val[decimal.Decimal]
-	BalanceAsOf     null.Val[time.Time]
 }
 
 // accountScanMapperNullable maps the preloaded account
@@ -1252,7 +1225,7 @@ func accountScanMapperNullable(prefix string) scan.Mapper[*Account] {
 			idx int
 			dst func(b *accountPreloadBuf) any
 		}
-		targets := make([]target, 0, 9)
+		targets := make([]target, 0, 8)
 		for i, col := range cols {
 			name, ok := strings.CutPrefix(col, prefix)
 			if !ok {
@@ -1275,8 +1248,6 @@ func accountScanMapperNullable(prefix string) scan.Mapper[*Account] {
 				targets = append(targets, target{i, func(b *accountPreloadBuf) any { return &b.CreatedAt }})
 			case "credit_limit":
 				targets = append(targets, target{i, func(b *accountPreloadBuf) any { return &b.CreditLimit }})
-			case "balance_as_of":
-				targets = append(targets, target{i, func(b *accountPreloadBuf) any { return &b.BalanceAsOf }})
 			}
 		}
 
@@ -1306,8 +1277,7 @@ func accountScanMapperNullable(prefix string) scan.Mapper[*Account] {
 					!(buf.Balance.IsValue()) &&
 					!(buf.StartingBalance.IsValue()) &&
 					!(buf.CreatedAt.IsValue()) &&
-					!(buf.CreditLimit.IsValue()) &&
-					!(buf.BalanceAsOf.IsValue()) {
+					!(buf.CreditLimit.IsValue()) {
 					return nil, nil
 				}
 
@@ -1334,7 +1304,6 @@ func accountScanMapperNullable(prefix string) scan.Mapper[*Account] {
 					o.CreatedAt = buf.CreatedAt.MustGet()
 				}
 				o.CreditLimit = buf.CreditLimit
-				o.BalanceAsOf = buf.BalanceAsOf
 				return o, nil
 			}
 	}

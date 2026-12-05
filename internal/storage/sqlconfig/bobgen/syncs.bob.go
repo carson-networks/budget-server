@@ -34,6 +34,7 @@ type Sync struct {
 	CreatedAt    time.Time           `db:"created_at" `
 	UpdatedAt    time.Time           `db:"updated_at" `
 	LastSyncedAt null.Val[time.Time] `db:"last_synced_at" `
+	BalanceAsOf  null.Val[time.Time] `db:"balance_as_of" `
 
 	R syncR `db:"-" `
 }
@@ -64,7 +65,7 @@ type syncRLoaded struct {
 
 func buildSyncColumns(tableName string) syncColumns {
 	columnsExpr := expr.NewColumnsExpr(
-		"account_id", "sync_type", "created_at", "updated_at", "last_synced_at",
+		"account_id", "sync_type", "created_at", "updated_at", "last_synced_at", "balance_as_of",
 	)
 
 	if tableName != "" {
@@ -79,6 +80,7 @@ func buildSyncColumns(tableName string) syncColumns {
 		CreatedAt:    buildSyncColumn(tableName, "created_at"),
 		UpdatedAt:    buildSyncColumn(tableName, "updated_at"),
 		LastSyncedAt: buildSyncColumn(tableName, "last_synced_at"),
+		BalanceAsOf:  buildSyncColumn(tableName, "balance_as_of"),
 	}
 }
 
@@ -90,6 +92,7 @@ type syncColumns struct {
 	CreatedAt    syncColumn
 	UpdatedAt    syncColumn
 	LastSyncedAt syncColumn
+	BalanceAsOf  syncColumn
 }
 
 // Alias returns the current table alias for the columns set.
@@ -140,10 +143,11 @@ type SyncSetter struct {
 	CreatedAt    omit.Val[time.Time]     `db:"created_at" `
 	UpdatedAt    omit.Val[time.Time]     `db:"updated_at" `
 	LastSyncedAt omitnull.Val[time.Time] `db:"last_synced_at" `
+	BalanceAsOf  omitnull.Val[time.Time] `db:"balance_as_of" `
 }
 
 func (s SyncSetter) SetColumns() []string {
-	vals := make([]string, 0, 5)
+	vals := make([]string, 0, 6)
 	if s.AccountID.IsValue() {
 		vals = append(vals, "account_id")
 	}
@@ -158,6 +162,9 @@ func (s SyncSetter) SetColumns() []string {
 	}
 	if s.LastSyncedAt.IsValue() || s.LastSyncedAt.IsNull() {
 		vals = append(vals, "last_synced_at")
+	}
+	if s.BalanceAsOf.IsValue() || s.BalanceAsOf.IsNull() {
+		vals = append(vals, "balance_as_of")
 	}
 	return vals
 }
@@ -177,6 +184,9 @@ func (s SyncSetter) Overwrite(t *Sync) {
 	}
 	if s.LastSyncedAt.IsValue() || s.LastSyncedAt.IsNull() {
 		t.LastSyncedAt = s.LastSyncedAt.MustGetNull()
+	}
+	if s.BalanceAsOf.IsValue() || s.BalanceAsOf.IsNull() {
+		t.BalanceAsOf = s.BalanceAsOf.MustGetNull()
 	}
 }
 
@@ -211,6 +221,11 @@ func (s *SyncSetter) Apply(q *dialect.InsertQuery) {
 				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
 			}
 			return psql.Arg(s.LastSyncedAt.MustGetNull()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.BalanceAsOf.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.BalanceAsOf.MustGetNull()).WriteSQL(ctx, w, d, start)
 		}))
 }
 
@@ -219,7 +234,7 @@ func (s SyncSetter) UpdateMod() bob.Mod[*dialect.UpdateQuery] {
 }
 
 func (s SyncSetter) Expressions(prefix ...string) []bob.Expression {
-	exprs := make([]bob.Expression, 0, 5)
+	exprs := make([]bob.Expression, 0, 6)
 
 	if s.AccountID.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
@@ -256,6 +271,13 @@ func (s SyncSetter) Expressions(prefix ...string) []bob.Expression {
 		}})
 	}
 
+	if s.BalanceAsOf.IsValue() || s.BalanceAsOf.IsNull() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "balance_as_of")...),
+			psql.Arg(s.BalanceAsOf),
+		}})
+	}
+
 	return exprs
 }
 
@@ -266,7 +288,7 @@ func syncScanMapper(ctx context.Context, cols []string) (scan.BeforeFunc, func(a
 		idx int
 		dst func(o *Sync) any
 	}
-	targets := make([]target, 0, 5)
+	targets := make([]target, 0, 6)
 	for i, col := range cols {
 		switch col {
 		case "account_id":
@@ -279,6 +301,8 @@ func syncScanMapper(ctx context.Context, cols []string) (scan.BeforeFunc, func(a
 			targets = append(targets, target{i, func(o *Sync) any { return &o.UpdatedAt }})
 		case "last_synced_at":
 			targets = append(targets, target{i, func(o *Sync) any { return &o.LastSyncedAt }})
+		case "balance_as_of":
+			targets = append(targets, target{i, func(o *Sync) any { return &o.BalanceAsOf }})
 		}
 	}
 
@@ -636,6 +660,7 @@ type syncWhere[Q psql.Filterable] struct {
 	CreatedAt    psql.WhereMod[Q, time.Time]
 	UpdatedAt    psql.WhereMod[Q, time.Time]
 	LastSyncedAt psql.WhereNullMod[Q, time.Time]
+	BalanceAsOf  psql.WhereNullMod[Q, time.Time]
 	R            syncWhereR[Q]
 }
 
@@ -651,6 +676,7 @@ func buildSyncWhere[Q psql.Filterable](cols syncColumns) syncWhere[Q] {
 		CreatedAt:    psql.Where[Q, time.Time](cols.CreatedAt.Expression),
 		UpdatedAt:    psql.Where[Q, time.Time](cols.UpdatedAt.Expression),
 		LastSyncedAt: psql.WhereNull[Q, time.Time](cols.LastSyncedAt.Expression),
+		BalanceAsOf:  psql.WhereNull[Q, time.Time](cols.BalanceAsOf.Expression),
 		R:            syncWhereR[Q]{cols: cols},
 	}
 }
@@ -685,6 +711,7 @@ type syncPreloadBuf struct {
 	CreatedAt    null.Val[time.Time]
 	UpdatedAt    null.Val[time.Time]
 	LastSyncedAt null.Val[time.Time]
+	BalanceAsOf  null.Val[time.Time]
 }
 
 // syncScanMapperNullable maps the preloaded sync
@@ -699,7 +726,7 @@ func syncScanMapperNullable(prefix string) scan.Mapper[*Sync] {
 			idx int
 			dst func(b *syncPreloadBuf) any
 		}
-		targets := make([]target, 0, 5)
+		targets := make([]target, 0, 6)
 		for i, col := range cols {
 			name, ok := strings.CutPrefix(col, prefix)
 			if !ok {
@@ -716,6 +743,8 @@ func syncScanMapperNullable(prefix string) scan.Mapper[*Sync] {
 				targets = append(targets, target{i, func(b *syncPreloadBuf) any { return &b.UpdatedAt }})
 			case "last_synced_at":
 				targets = append(targets, target{i, func(b *syncPreloadBuf) any { return &b.LastSyncedAt }})
+			case "balance_as_of":
+				targets = append(targets, target{i, func(b *syncPreloadBuf) any { return &b.BalanceAsOf }})
 			}
 		}
 
@@ -742,7 +771,8 @@ func syncScanMapperNullable(prefix string) scan.Mapper[*Sync] {
 					!(buf.SyncType.IsValue()) &&
 					!(buf.CreatedAt.IsValue()) &&
 					!(buf.UpdatedAt.IsValue()) &&
-					!(buf.LastSyncedAt.IsValue()) {
+					!(buf.LastSyncedAt.IsValue()) &&
+					!(buf.BalanceAsOf.IsValue()) {
 					return nil, nil
 				}
 
@@ -760,6 +790,7 @@ func syncScanMapperNullable(prefix string) scan.Mapper[*Sync] {
 					o.UpdatedAt = buf.UpdatedAt.MustGet()
 				}
 				o.LastSyncedAt = buf.LastSyncedAt
+				o.BalanceAsOf = buf.BalanceAsOf
 				return o, nil
 			}
 	}

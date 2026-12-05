@@ -54,6 +54,7 @@ type ISyncWriter interface {
 	FindByAccountID(ctx context.Context, accountID uuid.UUID) (*syncstore.Sync, error)
 	Create(ctx context.Context, accountID uuid.UUID, syncType syncstore.SyncType) error
 	TouchLastSyncedAt(ctx context.Context, accountID uuid.UUID) error
+	SetBalanceAsOf(ctx context.Context, accountID uuid.UUID, asOf time.Time) error
 	Delete(ctx context.Context, accountID uuid.UUID) error
 }
 

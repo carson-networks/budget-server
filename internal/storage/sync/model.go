@@ -22,6 +22,7 @@ type Sync struct {
 	AccountID    uuid.UUID
 	SyncType     SyncType
 	LastSyncedAt *time.Time
+	BalanceAsOf  *time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -31,10 +32,15 @@ func bobSyncToSync(row *bobgen.Sync) *Sync {
 	if v, ok := row.LastSyncedAt.Get(); ok {
 		lastSyncedAt = &v
 	}
+	var balanceAsOf *time.Time
+	if v, ok := row.BalanceAsOf.Get(); ok {
+		balanceAsOf = &v
+	}
 	return &Sync{
 		AccountID:    row.AccountID,
 		SyncType:     SyncType(row.SyncType),
 		LastSyncedAt: lastSyncedAt,
+		BalanceAsOf:  balanceAsOf,
 		CreatedAt:    row.CreatedAt,
 		UpdatedAt:    row.UpdatedAt,
 	}

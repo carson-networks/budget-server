@@ -15,6 +15,7 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage/account"
 	apikeystore "github.com/carson-networks/budget-server/internal/storage/apikey"
 	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
+	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/carson-networks/budget-server/internal/storage/transaction"
 )
 
@@ -507,12 +508,19 @@ func TestFinanceKitAddTransactions_SnapshotOnlyUpdatesLastSyncedAt(t *testing.T)
 		FindByIDForUpdate(mock.Anything, accountID).
 		Return(&account.Account{ID: accountID, Type: account.AccountTypeCreditCards}, nil).
 		Once()
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		FindByAccountID(mock.Anything, accountID).
+		Return(&syncstore.Sync{AccountID: accountID}, nil).
+		Once()
 	accMock.EXPECT().
 		Update(mock.Anything, accountID, mock.MatchedBy(func(u *account.AccountUpdate) bool {
 			return u.Balance != nil && u.Balance.Equal(decimal.RequireFromString("321.45")) &&
-				u.BalanceAsOf != nil && u.BalanceAsOf.Equal(asOf) &&
 				u.CreditLimit != nil && u.CreditLimit.Equal(limit)
 		})).
+		Return(nil).
+		Once()
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		SetBalanceAsOf(mock.Anything, accountID, asOf).
 		Return(nil).
 		Once()
 	fkMock.EXPECT().

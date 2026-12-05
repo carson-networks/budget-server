@@ -6,6 +6,7 @@ package storage
 
 import (
 	"context"
+	"time"
 
 	"github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/gofrs/uuid/v5"
@@ -232,6 +233,69 @@ func (_c *MockISyncWriter_FindByAccountID_Call) Return(sync1 *sync.Sync, err err
 }
 
 func (_c *MockISyncWriter_FindByAccountID_Call) RunAndReturn(run func(ctx context.Context, accountID uuid.UUID) (*sync.Sync, error)) *MockISyncWriter_FindByAccountID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetBalanceAsOf provides a mock function for the type MockISyncWriter
+func (_mock *MockISyncWriter) SetBalanceAsOf(ctx context.Context, accountID uuid.UUID, asOf time.Time) error {
+	ret := _mock.Called(ctx, accountID, asOf)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetBalanceAsOf")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, time.Time) error); ok {
+		r0 = returnFunc(ctx, accountID, asOf)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockISyncWriter_SetBalanceAsOf_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetBalanceAsOf'
+type MockISyncWriter_SetBalanceAsOf_Call struct {
+	*mock.Call
+}
+
+// SetBalanceAsOf is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accountID uuid.UUID
+//   - asOf time.Time
+func (_e *MockISyncWriter_Expecter) SetBalanceAsOf(ctx any, accountID any, asOf any) *MockISyncWriter_SetBalanceAsOf_Call {
+	return &MockISyncWriter_SetBalanceAsOf_Call{Call: _e.mock.On("SetBalanceAsOf", ctx, accountID, asOf)}
+}
+
+func (_c *MockISyncWriter_SetBalanceAsOf_Call) Run(run func(ctx context.Context, accountID uuid.UUID, asOf time.Time)) *MockISyncWriter_SetBalanceAsOf_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockISyncWriter_SetBalanceAsOf_Call) Return(err error) *MockISyncWriter_SetBalanceAsOf_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockISyncWriter_SetBalanceAsOf_Call) RunAndReturn(run func(ctx context.Context, accountID uuid.UUID, asOf time.Time) error) *MockISyncWriter_SetBalanceAsOf_Call {
 	_c.Call.Return(run)
 	return _c
 }

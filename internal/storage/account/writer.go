@@ -99,9 +99,6 @@ func (w *Writer) Update(ctx context.Context, id uuid.UUID, update *AccountUpdate
 	if update.CreditLimit != nil {
 		setter.CreditLimit = omitnull.From(*update.CreditLimit)
 	}
-	if update.BalanceAsOf != nil {
-		setter.BalanceAsOf = omitnull.From(*update.BalanceAsOf)
-	}
 	if len(setter.SetColumns()) == 0 {
 		return nil
 	}
