@@ -25,12 +25,8 @@ func TestFinanceKitRemoveTransaction_Perform_Success(t *testing.T) {
 	mockTxn.EXPECT().Delete(mock.Anything, txID).Return(&transaction.Transaction{ID: txID}, nil)
 	mockFK.EXPECT().DeleteTransactionLink(mock.Anything, fkTxnID).Return(nil)
 
-	action := &FinanceKitRemoveTransaction{
-		TransactionID:           txID,
-		FinanceKitTransactionID: fkTxnID,
-	}
-
-	require.NoError(t, action.Perform(context.Background(), wt))
+	syncer := &financeKitSyncer{writer: wt}
+	require.NoError(t, syncer.removeTransaction(context.Background(), txID, fkTxnID))
 	mockTxn.AssertExpectations(t)
 	mockFK.AssertExpectations(t)
 }
@@ -46,12 +42,8 @@ func TestFinanceKitRemoveTransaction_Perform_DeleteError(t *testing.T) {
 
 	mockTxn.EXPECT().Delete(mock.Anything, txID).Return(nil, deleteErr)
 
-	action := &FinanceKitRemoveTransaction{
-		TransactionID:           txID,
-		FinanceKitTransactionID: fkTxnID,
-	}
-
-	assert.ErrorIs(t, action.Perform(context.Background(), wt), deleteErr)
+	syncer := &financeKitSyncer{writer: wt}
+	assert.ErrorIs(t, syncer.removeTransaction(context.Background(), txID, fkTxnID), deleteErr)
 	mockFK.AssertNotCalled(t, "DeleteTransactionLink")
 }
 
@@ -67,10 +59,6 @@ func TestFinanceKitRemoveTransaction_Perform_DeleteLinkError(t *testing.T) {
 	mockTxn.EXPECT().Delete(mock.Anything, txID).Return(&transaction.Transaction{ID: txID}, nil)
 	mockFK.EXPECT().DeleteTransactionLink(mock.Anything, fkTxnID).Return(linkErr)
 
-	action := &FinanceKitRemoveTransaction{
-		TransactionID:           txID,
-		FinanceKitTransactionID: fkTxnID,
-	}
-
-	assert.ErrorIs(t, action.Perform(context.Background(), wt), linkErr)
+	syncer := &financeKitSyncer{writer: wt}
+	assert.ErrorIs(t, syncer.removeTransaction(context.Background(), txID, fkTxnID), linkErr)
 }

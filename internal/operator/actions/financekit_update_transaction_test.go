@@ -52,18 +52,19 @@ func TestFinanceKitUpdateTransaction_Perform_PendingToBookedWithAmountChange(t *
 		TouchTransactionLink(mock.Anything, fkTxnID).
 		Return(nil)
 
-	action := &FinanceKitUpdateTransaction{
-		TransactionID:           txID,
-		FinanceKitTransactionID: fkTxnID,
-		Amount:                  decimal.RequireFromString("-6.25"),
-		Name:                    merchant,
-		MerchantName:            &merchant,
-		Date:                    date,
-		Pending:                 false,
-	}
-
-	require.NoError(t, action.Perform(context.Background(), wt))
-	assert.True(t, action.Updated)
+	syncer := &financeKitSyncer{writer: wt}
+	updated, err := syncer.updateTransactionIfChanged(
+		context.Background(),
+		txID,
+		fkTxnID,
+		decimal.RequireFromString("-6.25"),
+		merchant,
+		&merchant,
+		date,
+		false,
+	)
+	require.NoError(t, err)
+	assert.True(t, updated)
 	mockTxn.AssertExpectations(t)
 	mockFK.AssertExpectations(t)
 }
@@ -89,18 +90,19 @@ func TestFinanceKitUpdateTransaction_Perform_NoOpWhenUnchanged(t *testing.T) {
 			Pending:         true,
 		}, nil)
 
-	action := &FinanceKitUpdateTransaction{
-		TransactionID:           txID,
-		FinanceKitTransactionID: fkTxnID,
-		Amount:                  decimal.RequireFromString("-5.0"),
-		Name:                    merchant,
-		MerchantName:            &merchant,
-		Date:                    date.In(time.FixedZone("CDT", -5*3600)),
-		Pending:                 true,
-	}
-
-	require.NoError(t, action.Perform(context.Background(), wt))
-	assert.False(t, action.Updated)
+	syncer := &financeKitSyncer{writer: wt}
+	updated, err := syncer.updateTransactionIfChanged(
+		context.Background(),
+		txID,
+		fkTxnID,
+		decimal.RequireFromString("-5.0"),
+		merchant,
+		&merchant,
+		date.In(time.FixedZone("CDT", -5*3600)),
+		true,
+	)
+	require.NoError(t, err)
+	assert.False(t, updated)
 	mockTxn.AssertNotCalled(t, "Update")
 	mockFK.AssertNotCalled(t, "TouchTransactionLink")
 }
@@ -112,12 +114,9 @@ func TestFinanceKitUpdateTransaction_Perform_NotFound(t *testing.T) {
 	mockTxn := wt.Transaction.(*storage.MockITransactionWriter)
 	mockTxn.EXPECT().FindByID(mock.Anything, txID).Return(nil, nil)
 
-	action := &FinanceKitUpdateTransaction{
-		TransactionID:           txID,
-		FinanceKitTransactionID: uuid.Must(uuid.NewV4()),
-	}
-
-	assert.Error(t, action.Perform(context.Background(), wt))
+	syncer := &financeKitSyncer{writer: wt}
+	_, err := syncer.updateTransactionIfChanged(context.Background(), txID, uuid.Must(uuid.NewV4()), decimal.Zero, "", nil, time.Time{}, false)
+	assert.Error(t, err)
 	mockTxn.AssertNotCalled(t, "Update")
 }
 
@@ -130,13 +129,15 @@ func TestFinanceKitUpdateTransaction_Perform_Errors(t *testing.T) {
 
 	wt1 := storage.NewWriterForTest()
 	wt1.Transaction.(*storage.MockITransactionWriter).EXPECT().FindByID(mock.Anything, txID).Return(nil, findErr)
-	assert.ErrorIs(t, (&FinanceKitUpdateTransaction{TransactionID: txID}).Perform(context.Background(), wt1), findErr)
+	_, err1 := (&financeKitSyncer{writer: wt1}).updateTransactionIfChanged(context.Background(), txID, fkTxnID, decimal.Zero, "", nil, time.Time{}, false)
+	assert.ErrorIs(t, err1, findErr)
 
 	wt2 := storage.NewWriterForTest()
 	mockTxn2 := wt2.Transaction.(*storage.MockITransactionWriter)
 	mockTxn2.EXPECT().FindByID(mock.Anything, txID).Return(&transaction.Transaction{ID: txID, Pending: true}, nil)
 	mockTxn2.EXPECT().Update(mock.Anything, txID, mock.Anything).Return(updateErr)
-	assert.ErrorIs(t, (&FinanceKitUpdateTransaction{TransactionID: txID, Pending: false}).Perform(context.Background(), wt2), updateErr)
+	_, err2 := (&financeKitSyncer{writer: wt2}).updateTransactionIfChanged(context.Background(), txID, fkTxnID, decimal.Zero, "", nil, time.Time{}, false)
+	assert.ErrorIs(t, err2, updateErr)
 
 	wt3 := storage.NewWriterForTest()
 	mockTxn3 := wt3.Transaction.(*storage.MockITransactionWriter)
@@ -144,5 +145,6 @@ func TestFinanceKitUpdateTransaction_Perform_Errors(t *testing.T) {
 	mockTxn3.EXPECT().FindByID(mock.Anything, txID).Return(&transaction.Transaction{ID: txID, Pending: true}, nil)
 	mockTxn3.EXPECT().Update(mock.Anything, txID, mock.Anything).Return(nil)
 	mockFK3.EXPECT().TouchTransactionLink(mock.Anything, fkTxnID).Return(touchErr)
-	assert.ErrorIs(t, (&FinanceKitUpdateTransaction{TransactionID: txID, FinanceKitTransactionID: fkTxnID, Pending: false}).Perform(context.Background(), wt3), touchErr)
+	_, err3 := (&financeKitSyncer{writer: wt3}).updateTransactionIfChanged(context.Background(), txID, fkTxnID, decimal.Zero, "", nil, time.Time{}, false)
+	assert.ErrorIs(t, err3, touchErr)
 }

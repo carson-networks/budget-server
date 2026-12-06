@@ -7,12 +7,12 @@ import (
 
 	"github.com/gofrs/uuid/v5"
 	"github.com/shopspring/decimal"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/carson-networks/budget-server/internal/storage"
 	"github.com/carson-networks/budget-server/internal/storage/account"
+	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 )
 
@@ -77,13 +77,10 @@ func TestFinanceKitSetAccountBalance_LiabilityBookedOnlyAndSign(t *testing.T) {
 					Once()
 			}
 
-			action := &FinanceKitSetAccountBalance{
-				AccountID:       accID,
-				BalanceSnapshot: tc.snapshot,
-			}
-			err := action.Perform(context.Background(), w)
+			syncer := &financeKitSyncer{writer: w, link: &fkstore.AccountLink{AccountID: accID}}
+			err := syncer.applyBalanceAndLimit(context.Background(), tc.snapshot, nil)
 			require.NoError(t, err)
-			assert.Equal(t, tc.wantUpdated, action.Updated)
+			accMock.AssertExpectations(t)
 		})
 	}
 }
@@ -143,13 +140,10 @@ func TestFinanceKitSetAccountBalance_AssetBookedFallbackAndSign(t *testing.T) {
 				Return(nil).
 				Once()
 
-			action := &FinanceKitSetAccountBalance{
-				AccountID:       accID,
-				BalanceSnapshot: tc.snapshot,
-			}
-			err := action.Perform(context.Background(), w)
+			syncer := &financeKitSyncer{writer: w, link: &fkstore.AccountLink{AccountID: accID}}
+			err := syncer.applyBalanceAndLimit(context.Background(), tc.snapshot, nil)
 			require.NoError(t, err)
-			assert.True(t, action.Updated)
+			accMock.AssertExpectations(t)
 		})
 	}
 }
@@ -175,19 +169,16 @@ func TestFinanceKitSetAccountBalance_StaleAsOfIgnored(t *testing.T) {
 		}, nil).
 		Once()
 
-	action := &FinanceKitSetAccountBalance{
-		AccountID: accID,
-		BalanceSnapshot: &FinanceKitBalanceSnapshot{
-			Booked: &FinanceKitBalanceEntry{
-				Amount:   decimal.RequireFromString("200.00"),
-				IsCredit: true,
-				AsOf:     olderAsOf,
-			},
+	syncer := &financeKitSyncer{writer: w, link: &fkstore.AccountLink{AccountID: accID}}
+	err := syncer.applyBalanceAndLimit(context.Background(), &FinanceKitBalanceSnapshot{
+		Booked: &FinanceKitBalanceEntry{
+			Amount:   decimal.RequireFromString("200.00"),
+			IsCredit: true,
+			AsOf:     olderAsOf,
 		},
-	}
-	err := action.Perform(context.Background(), w)
+	}, nil)
 	require.NoError(t, err)
-	assert.False(t, action.Updated)
+	w.Account.(*storage.MockIAccountWriter).AssertNotCalled(t, "Update")
 }
 
 func TestFinanceKitSetAccountBalance_CreditLimitCardAndCash(t *testing.T) {
@@ -207,12 +198,9 @@ func TestFinanceKitSetAccountBalance_CreditLimitCardAndCash(t *testing.T) {
 		Return(nil).
 		Once()
 
-	cardAction := &FinanceKitSetAccountBalance{
-		AccountID:   cardID,
-		CreditLimit: &limit,
-	}
-	require.NoError(t, cardAction.Perform(context.Background(), w))
-	assert.True(t, cardAction.Updated)
+	cardSyncer := &financeKitSyncer{writer: w, link: &fkstore.AccountLink{AccountID: cardID}}
+	require.NoError(t, cardSyncer.applyBalanceAndLimit(context.Background(), nil, &limit))
+	cardMock.AssertExpectations(t)
 
 	wCash := storage.NewWriterForTest()
 	cashID := uuid.Must(uuid.NewV4())
@@ -221,11 +209,7 @@ func TestFinanceKitSetAccountBalance_CreditLimitCardAndCash(t *testing.T) {
 		Return(&account.Account{ID: cashID, Type: account.AccountTypeCash}, nil).
 		Once()
 
-	cashAction := &FinanceKitSetAccountBalance{
-		AccountID:   cashID,
-		CreditLimit: &limit,
-	}
-	err := cashAction.Perform(context.Background(), wCash)
+	cashSyncer := &financeKitSyncer{writer: wCash, link: &fkstore.AccountLink{AccountID: cashID}}
+	err := cashSyncer.applyBalanceAndLimit(context.Background(), nil, &limit)
 	require.ErrorIs(t, err, ErrFinanceKitCreditLimitOnCashAccount)
-	assert.False(t, cashAction.Updated)
 }
