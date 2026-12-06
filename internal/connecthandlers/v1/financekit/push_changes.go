@@ -126,7 +126,7 @@ func (s *Service) PushChanges(ctx context.Context, req *financekit.PushChangesRe
 		}
 	}
 
-	action := &actions.FinanceKitAddTransactions{
+	action := &actions.FinanceKitSync{
 		FinanceKitAccountID:   fkAccountID,
 		APIKeyID:              keyInfo.ID,
 		ExpectedSyncVersion:   expectedSyncVersion,

@@ -19,14 +19,14 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage/transaction"
 )
 
-func TestFinanceKitAddTransactions_UnlinkedAccount(t *testing.T) {
+func TestFinanceKitSync_UnlinkedAccount(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkAccountID := uuid.Must(uuid.NewV4())
 	w.FinanceKit.(*storage.MockIFinanceKitWriter).EXPECT().
 		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
 		Return(nil, nil)
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID: fkAccountID,
 		APIKeyID:            uuid.Must(uuid.NewV4()),
 	}
@@ -34,7 +34,7 @@ func TestFinanceKitAddTransactions_UnlinkedAccount(t *testing.T) {
 	require.ErrorIs(t, err, ErrFinanceKitLinkNotFound)
 }
 
-func TestFinanceKitAddTransactions_OwnedByAnotherKey(t *testing.T) {
+func TestFinanceKitSync_OwnedByAnotherKey(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkAccountID := uuid.Must(uuid.NewV4())
 	accountID := uuid.Must(uuid.NewV4())
@@ -52,7 +52,7 @@ func TestFinanceKitAddTransactions_OwnedByAnotherKey(t *testing.T) {
 		FindByID(mock.Anything, ownerKeyID).
 		Return(&apikeystore.APIKey{ID: ownerKeyID, Name: "Other Phone"}, nil)
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID: fkAccountID,
 		APIKeyID:            callerKeyID,
 	}
@@ -62,7 +62,7 @@ func TestFinanceKitAddTransactions_OwnedByAnotherKey(t *testing.T) {
 	assert.Equal(t, "Other Phone", ownedErr.OwnerKeyName)
 }
 
-func TestFinanceKitAddTransactions_StaleSyncVersion(t *testing.T) {
+func TestFinanceKitSync_StaleSyncVersion(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkAccountID := uuid.Must(uuid.NewV4())
 	accountID := uuid.Must(uuid.NewV4())
@@ -78,7 +78,7 @@ func TestFinanceKitAddTransactions_StaleSyncVersion(t *testing.T) {
 			SyncVersion:         3,
 		}, nil)
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID: fkAccountID,
 		APIKeyID:            keyID,
 		ExpectedSyncVersion: &expectedVersion,
@@ -97,7 +97,7 @@ func TestFinanceKitAddTransactions_StaleSyncVersion(t *testing.T) {
 	assert.Equal(t, int32(0), action.Unchanged)
 }
 
-func TestFinanceKitAddTransactions_MixedBatchSignAndNameFallback(t *testing.T) {
+func TestFinanceKitSync_MixedBatchSignAndNameFallback(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkAccountID := uuid.Must(uuid.NewV4())
 	accountID := uuid.Must(uuid.NewV4())
@@ -203,7 +203,7 @@ func TestFinanceKitAddTransactions_MixedBatchSignAndNameFallback(t *testing.T) {
 		Return(nil).
 		Once()
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID:  fkAccountID,
 		APIKeyID:             keyID,
 		ExpectedSyncVersion:  &expectedVersion,
@@ -250,7 +250,7 @@ func TestFinanceKitAddTransactions_MixedBatchSignAndNameFallback(t *testing.T) {
 	assert.Equal(t, int64(5), action.SyncVersion)
 }
 
-func TestFinanceKitAddTransactions_RepeatedBatchAllUnchanged(t *testing.T) {
+func TestFinanceKitSync_RepeatedBatchAllUnchanged(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkAccountID := uuid.Must(uuid.NewV4())
 	accountID := uuid.Must(uuid.NewV4())
@@ -297,7 +297,7 @@ func TestFinanceKitAddTransactions_RepeatedBatchAllUnchanged(t *testing.T) {
 		Return(nil).
 		Once()
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID: fkAccountID,
 		APIKeyID:            keyID,
 		Transactions: []FinanceKitTransactionInput{
@@ -320,7 +320,7 @@ func TestFinanceKitAddTransactions_RepeatedBatchAllUnchanged(t *testing.T) {
 	assert.Equal(t, int64(2), action.SyncVersion)
 }
 
-func TestFinanceKitAddTransactions_UpdatesPendingToBookedAndDeletesRejectedAndUnknown(t *testing.T) {
+func TestFinanceKitSync_UpdatesPendingToBookedAndDeletesRejectedAndUnknown(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkAccountID := uuid.Must(uuid.NewV4())
 	accountID := uuid.Must(uuid.NewV4())
@@ -433,7 +433,7 @@ func TestFinanceKitAddTransactions_UpdatesPendingToBookedAndDeletesRejectedAndUn
 		Return(nil).
 		Once()
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID: fkAccountID,
 		APIKeyID:            keyID,
 		Transactions: []FinanceKitTransactionInput{
@@ -482,7 +482,7 @@ func TestFinanceKitAddTransactions_UpdatesPendingToBookedAndDeletesRejectedAndUn
 	assert.Equal(t, int64(8), action.SyncVersion)
 }
 
-func TestFinanceKitAddTransactions_SnapshotOnlyUpdatesLastSyncedAt(t *testing.T) {
+func TestFinanceKitSync_SnapshotOnlyUpdatesLastSyncedAt(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkAccountID := uuid.Must(uuid.NewV4())
 	accountID := uuid.Must(uuid.NewV4())
@@ -531,7 +531,7 @@ func TestFinanceKitAddTransactions_SnapshotOnlyUpdatesLastSyncedAt(t *testing.T)
 		Return(nil).
 		Once()
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID: fkAccountID,
 		APIKeyID:            keyID,
 		BalanceSnapshot: &FinanceKitBalanceSnapshot{
@@ -549,7 +549,7 @@ func TestFinanceKitAddTransactions_SnapshotOnlyUpdatesLastSyncedAt(t *testing.T)
 	assert.Equal(t, int64(4), action.SyncVersion)
 }
 
-func TestFinanceKitAddTransactions_ReconcileRemovesStrayAndClearsNeedsReconcile(t *testing.T) {
+func TestFinanceKitSync_ReconcileRemovesStrayAndClearsNeedsReconcile(t *testing.T) {
 	cases := []struct {
 		name       string
 		presentIDs []uuid.UUID
@@ -620,7 +620,7 @@ func TestFinanceKitAddTransactions_ReconcileRemovesStrayAndClearsNeedsReconcile(
 				Return(nil).
 				Once()
 
-			action := &FinanceKitAddTransactions{
+			action := &FinanceKitSync{
 				FinanceKitAccountID:   fkAccountID,
 				APIKeyID:              keyID,
 				Reconcile:             true,
@@ -635,7 +635,7 @@ func TestFinanceKitAddTransactions_ReconcileRemovesStrayAndClearsNeedsReconcile(
 	}
 }
 
-func TestFinanceKitAddTransactions_CutoffSkipsPreCutoverBookedAndKeepsPending(t *testing.T) {
+func TestFinanceKitSync_CutoffSkipsPreCutoverBookedAndKeepsPending(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
 	txMock := w.Transaction.(*storage.MockITransactionWriter)
@@ -694,7 +694,7 @@ func TestFinanceKitAddTransactions_CutoffSkipsPreCutoverBookedAndKeepsPending(t 
 		Return(nil).
 		Once()
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID: fkAccountID,
 		APIKeyID:            keyID,
 		Transactions: []FinanceKitTransactionInput{
@@ -720,7 +720,7 @@ func TestFinanceKitAddTransactions_CutoffSkipsPreCutoverBookedAndKeepsPending(t 
 	assert.Equal(t, int32(1), action.Unchanged)
 }
 
-func TestFinanceKitAddTransactions_CutoffOverlapRekeyAndPendingToBooked(t *testing.T) {
+func TestFinanceKitSync_CutoffOverlapRekeyAndPendingToBooked(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
 	txMock := w.Transaction.(*storage.MockITransactionWriter)
@@ -797,7 +797,7 @@ func TestFinanceKitAddTransactions_CutoffOverlapRekeyAndPendingToBooked(t *testi
 		Return(nil).
 		Once()
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID: fkAccountID,
 		APIKeyID:            keyID,
 		Transactions: []FinanceKitTransactionInput{
@@ -817,7 +817,7 @@ func TestFinanceKitAddTransactions_CutoffOverlapRekeyAndPendingToBooked(t *testi
 	txMock.AssertNotCalled(t, "Insert")
 }
 
-func TestFinanceKitAddTransactions_CutoffTwoIdenticalChargesStayTwo(t *testing.T) {
+func TestFinanceKitSync_CutoffTwoIdenticalChargesStayTwo(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
 	txMock := w.Transaction.(*storage.MockITransactionWriter)
@@ -893,7 +893,7 @@ func TestFinanceKitAddTransactions_CutoffTwoIdenticalChargesStayTwo(t *testing.T
 		Return(nil).
 		Once()
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID: fkAccountID,
 		APIKeyID:            keyID,
 		Transactions: []FinanceKitTransactionInput{
@@ -918,7 +918,7 @@ func TestFinanceKitAddTransactions_CutoffTwoIdenticalChargesStayTwo(t *testing.T
 	fkMock.AssertExpectations(t)
 }
 
-func TestFinanceKitAddTransactions_CutoffScopedReconcilePreservesPreCutover(t *testing.T) {
+func TestFinanceKitSync_CutoffScopedReconcilePreservesPreCutover(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
 	txMock := w.Transaction.(*storage.MockITransactionWriter)
@@ -978,7 +978,7 @@ func TestFinanceKitAddTransactions_CutoffScopedReconcilePreservesPreCutover(t *t
 		Return(nil).
 		Once()
 
-	action := &FinanceKitAddTransactions{
+	action := &FinanceKitSync{
 		FinanceKitAccountID:   fkAccountID,
 		APIKeyID:              keyID,
 		Reconcile:             true,

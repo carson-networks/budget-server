@@ -13,7 +13,7 @@ import (
 
 var ErrFinanceKitSyncVersionConflict = errors.New("FinanceKit account sync version conflict")
 
-// FinanceKitTransactionInput is one parsed Wallet transaction for FinanceKitAddTransactions.
+// FinanceKitTransactionInput is one parsed Wallet transaction for FinanceKitSync.
 type FinanceKitTransactionInput struct {
 	FinanceKitTransactionID uuid.UUID
 	Amount                  decimal.Decimal
@@ -26,8 +26,8 @@ type FinanceKitTransactionInput struct {
 	Rejected                bool
 }
 
-// FinanceKitAddTransactions idempotently inserts, updates, and deletes FinanceKit transactions for one linked account and advances its sync state.
-type FinanceKitAddTransactions struct {
+// FinanceKitSync idempotently inserts, updates, and deletes FinanceKit transactions for one linked account and advances its sync state.
+type FinanceKitSync struct {
 	FinanceKitAccountID   uuid.UUID
 	APIKeyID              uuid.UUID
 	ExpectedSyncVersion   *int64
@@ -48,7 +48,7 @@ type FinanceKitAddTransactions struct {
 	IAction
 }
 
-func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage.Writer) error {
+func (a *FinanceKitSync) Perform(ctx context.Context, writer *storage.Writer) error {
 	link, err := lockAndAuthorizeFinanceKitLink(ctx, writer, a.FinanceKitAccountID, a.APIKeyID, a.ExpectedSyncVersion)
 	if err != nil {
 		return err
