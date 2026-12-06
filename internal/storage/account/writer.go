@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/aarondl/opt/omit"
+	"github.com/aarondl/opt/omitnull"
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
 	"github.com/gofrs/uuid/v5"
 	"github.com/shopspring/decimal"
@@ -94,6 +95,9 @@ func (w *Writer) Update(ctx context.Context, id uuid.UUID, update *AccountUpdate
 	}
 	if update.Balance != nil {
 		setter.Balance = omit.From(*update.Balance)
+	}
+	if update.CreditLimit != nil {
+		setter.CreditLimit = omitnull.From(*update.CreditLimit)
 	}
 	if len(setter.SetColumns()) == 0 {
 		return nil

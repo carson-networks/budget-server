@@ -78,6 +78,15 @@ var Accounts = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		CreditLimit: column{
+			Name:      "credit_limit",
+			DBType:    "numeric",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: accountIndexes{
 		AccountsPkey: index{
@@ -115,11 +124,12 @@ type accountColumns struct {
 	Balance         column
 	StartingBalance column
 	CreatedAt       column
+	CreditLimit     column
 }
 
 func (c accountColumns) AsSlice() []column {
 	return []column{
-		c.ID, c.Name, c.Type, c.SubType, c.Balance, c.StartingBalance, c.CreatedAt,
+		c.ID, c.Name, c.Type, c.SubType, c.Balance, c.StartingBalance, c.CreatedAt, c.CreditLimit,
 	}
 }
 

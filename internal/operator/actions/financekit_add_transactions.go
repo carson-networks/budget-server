@@ -37,6 +37,10 @@ type FinanceKitAddTransactions struct {
 	NextTransactionToken  []byte
 	Transactions          []FinanceKitTransactionInput
 	DeletedTransactionIDs []uuid.UUID
+	BalanceSnapshot       *FinanceKitBalanceSnapshot
+	CreditLimit           *decimal.Decimal
+	Reconcile             bool
+	PresentTransactionIDs []uuid.UUID
 
 	Inserted    int32
 	Updated     int32
@@ -190,9 +194,47 @@ func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage
 		a.Deleted++
 	}
 
-	syncVersion, err := writer.FinanceKit.AdvanceAccountSyncState(ctx, a.FinanceKitAccountID, a.NextTransactionToken, false)
+	if a.Reconcile {
+		accountLinks, err := writer.FinanceKit.ListTransactionLinksByAccountID(ctx, link.AccountID)
+		if err != nil {
+			return fmt.Errorf("listing transaction links for reconcile: %w", err)
+		}
+		presentSet := make(map[uuid.UUID]struct{}, len(a.PresentTransactionIDs))
+		for _, id := range a.PresentTransactionIDs {
+			presentSet[id] = struct{}{}
+		}
+		for _, txLink := range accountLinks {
+			if _, present := presentSet[txLink.FinanceKitTransactionID]; present {
+				continue
+			}
+			removeAction := &FinanceKitRemoveTransaction{
+				TransactionID:           txLink.TransactionID,
+				FinanceKitTransactionID: txLink.FinanceKitTransactionID,
+			}
+			if err := removeAction.Perform(ctx, writer); err != nil {
+				return err
+			}
+			a.Deleted++
+		}
+	}
+
+	if a.BalanceSnapshot != nil || a.CreditLimit != nil {
+		setBalanceAction := &FinanceKitSetAccountBalance{
+			AccountID:       link.AccountID,
+			BalanceSnapshot: a.BalanceSnapshot,
+			CreditLimit:     a.CreditLimit,
+		}
+		if err := setBalanceAction.Perform(ctx, writer); err != nil {
+			return err
+		}
+	}
+
+	syncVersion, err := writer.FinanceKit.AdvanceAccountSyncState(ctx, a.FinanceKitAccountID, a.NextTransactionToken, a.Reconcile)
 	if err != nil {
 		return fmt.Errorf("advancing account sync state: %w", err)
+	}
+	if err := writer.Sync.TouchLastSyncedAt(ctx, link.AccountID); err != nil {
+		return fmt.Errorf("updating last_synced_at: %w", err)
 	}
 	a.SyncVersion = syncVersion
 	return nil

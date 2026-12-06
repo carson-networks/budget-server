@@ -79,6 +79,20 @@ func convertAccountLinks(rows bobgen.FinancekitAccountLinkSlice) []*AccountLink 
 	return out
 }
 
+func (r *Reader) ListTransactionLinksByAccountID(ctx context.Context, accountID uuid.UUID) ([]*TransactionLink, error) {
+	rows, err := bobgen.FinancekitTransactionLinks.Query(
+		bobgen.SelectWhere.FinancekitTransactionLinks.AccountID.EQ(accountID),
+	).All(ctx, r.exec)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*TransactionLink, len(rows))
+	for i, row := range rows {
+		out[i] = bobTransactionLinkToModel(row)
+	}
+	return out, nil
+}
+
 func (r *Reader) FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*TransactionLink, error) {
 	if len(financeKitTxnIDs) == 0 {
 		return map[uuid.UUID]*TransactionLink{}, nil

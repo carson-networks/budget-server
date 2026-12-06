@@ -12,8 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/carson-networks/budget-server/internal/storage"
+	"github.com/carson-networks/budget-server/internal/storage/account"
 	apikeystore "github.com/carson-networks/budget-server/internal/storage/apikey"
 	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
+	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/carson-networks/budget-server/internal/storage/transaction"
 )
 
@@ -196,6 +198,10 @@ func TestFinanceKitAddTransactions_MixedBatchSignAndNameFallback(t *testing.T) {
 	fkMock.EXPECT().
 		AdvanceAccountSyncState(mock.Anything, fkAccountID, nextToken, false).
 		Return(int64(5), nil)
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		TouchLastSyncedAt(mock.Anything, accountID).
+		Return(nil).
+		Once()
 
 	action := &FinanceKitAddTransactions{
 		FinanceKitAccountID:  fkAccountID,
@@ -286,6 +292,10 @@ func TestFinanceKitAddTransactions_RepeatedBatchAllUnchanged(t *testing.T) {
 	fkMock.EXPECT().
 		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
 		Return(int64(2), nil)
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		TouchLastSyncedAt(mock.Anything, accountID).
+		Return(nil).
+		Once()
 
 	action := &FinanceKitAddTransactions{
 		FinanceKitAccountID: fkAccountID,
@@ -418,6 +428,10 @@ func TestFinanceKitAddTransactions_UpdatesPendingToBookedAndDeletesRejectedAndUn
 	fkMock.EXPECT().
 		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
 		Return(int64(8), nil)
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		TouchLastSyncedAt(mock.Anything, accountID).
+		Return(nil).
+		Once()
 
 	action := &FinanceKitAddTransactions{
 		FinanceKitAccountID: fkAccountID,
@@ -466,4 +480,157 @@ func TestFinanceKitAddTransactions_UpdatesPendingToBookedAndDeletesRejectedAndUn
 	assert.Equal(t, int32(2), action.Deleted)
 	assert.Equal(t, int32(0), action.Unchanged)
 	assert.Equal(t, int64(8), action.SyncVersion)
+}
+
+func TestFinanceKitAddTransactions_SnapshotOnlyUpdatesLastSyncedAt(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	asOf := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	limit := decimal.RequireFromString("10000.00")
+
+	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	accMock := w.Account.(*storage.MockIAccountWriter)
+
+	fkMock.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         3,
+		}, nil)
+	fkMock.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+	accMock.EXPECT().
+		FindByIDForUpdate(mock.Anything, accountID).
+		Return(&account.Account{ID: accountID, Type: account.AccountTypeCreditCards}, nil).
+		Once()
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		FindByAccountID(mock.Anything, accountID).
+		Return(&syncstore.Sync{AccountID: accountID}, nil).
+		Once()
+	accMock.EXPECT().
+		Update(mock.Anything, accountID, mock.MatchedBy(func(u *account.AccountUpdate) bool {
+			return u.Balance != nil && u.Balance.Equal(decimal.RequireFromString("321.45")) &&
+				u.CreditLimit != nil && u.CreditLimit.Equal(limit)
+		})).
+		Return(nil).
+		Once()
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		SetBalanceAsOf(mock.Anything, accountID, asOf).
+		Return(nil).
+		Once()
+	fkMock.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
+		Return(int64(4), nil)
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		TouchLastSyncedAt(mock.Anything, accountID).
+		Return(nil).
+		Once()
+
+	action := &FinanceKitAddTransactions{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            keyID,
+		BalanceSnapshot: &FinanceKitBalanceSnapshot{
+			Booked: &FinanceKitBalanceEntry{
+				Amount:   decimal.RequireFromString("321.45"),
+				IsCredit: false,
+				AsOf:     asOf,
+			},
+		},
+		CreditLimit: &limit,
+	}
+
+	err := action.Perform(context.Background(), w)
+	require.NoError(t, err)
+	assert.Equal(t, int64(4), action.SyncVersion)
+}
+
+func TestFinanceKitAddTransactions_ReconcileRemovesStrayAndClearsNeedsReconcile(t *testing.T) {
+	cases := []struct {
+		name       string
+		presentIDs []uuid.UUID
+		wantDel    int32
+	}{
+		{
+			name:       "removes stray row and keeps surviving row",
+			presentIDs: []uuid.UUID{uuid.Must(uuid.NewV4())},
+			wantDel:    1,
+		},
+		{
+			name:       "empty present_transaction_ids removes all linked rows",
+			presentIDs: []uuid.UUID{},
+			wantDel:    2,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := storage.NewWriterForTest()
+			fkAccountID := uuid.Must(uuid.NewV4())
+			accountID := uuid.Must(uuid.NewV4())
+			keyID := uuid.Must(uuid.NewV4())
+
+			keepFKID := uuid.Must(uuid.NewV4())
+			if len(tc.presentIDs) > 0 {
+				keepFKID = tc.presentIDs[0]
+			}
+			keepTxID := uuid.Must(uuid.NewV4())
+			strayFKID := uuid.Must(uuid.NewV4())
+			strayTxID := uuid.Must(uuid.NewV4())
+
+			fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+			txMock := w.Transaction.(*storage.MockITransactionWriter)
+
+			fkMock.EXPECT().
+				FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+				Return(&fkstore.AccountLink{
+					FinanceKitAccountID: fkAccountID,
+					AccountID:           accountID,
+					APIKeyID:            keyID,
+					SyncVersion:         9,
+					NeedsReconcile:      true,
+				}, nil)
+			fkMock.EXPECT().
+				FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{}).
+				Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+			fkMock.EXPECT().
+				ListTransactionLinksByAccountID(mock.Anything, accountID).
+				Return([]*fkstore.TransactionLink{
+					{FinanceKitTransactionID: keepFKID, TransactionID: keepTxID, AccountID: accountID},
+					{FinanceKitTransactionID: strayFKID, TransactionID: strayTxID, AccountID: accountID},
+				}, nil).
+				Once()
+
+			txMock.EXPECT().Delete(mock.Anything, strayTxID).Return(&transaction.Transaction{ID: strayTxID}, nil).Once()
+			fkMock.EXPECT().DeleteTransactionLink(mock.Anything, strayFKID).Return(nil).Once()
+			if len(tc.presentIDs) == 0 {
+				txMock.EXPECT().Delete(mock.Anything, keepTxID).Return(&transaction.Transaction{ID: keepTxID}, nil).Once()
+				fkMock.EXPECT().DeleteTransactionLink(mock.Anything, keepFKID).Return(nil).Once()
+			}
+
+			fkMock.EXPECT().
+				AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), true).
+				Return(int64(10), nil)
+			w.Sync.(*storage.MockISyncWriter).EXPECT().
+				TouchLastSyncedAt(mock.Anything, accountID).
+				Return(nil).
+				Once()
+
+			action := &FinanceKitAddTransactions{
+				FinanceKitAccountID:   fkAccountID,
+				APIKeyID:              keyID,
+				Reconcile:             true,
+				PresentTransactionIDs: tc.presentIDs,
+			}
+
+			err := action.Perform(context.Background(), w)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantDel, action.Deleted)
+			assert.Equal(t, int64(10), action.SyncVersion)
+		})
+	}
 }
