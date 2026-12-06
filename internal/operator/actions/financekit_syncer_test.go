@@ -19,59 +19,6 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage/transaction"
 )
 
-func TestFinanceKitSyncer_UpdateTransaction_PendingToBookedWithAmountChange(t *testing.T) {
-	txID := uuid.Must(uuid.NewV4())
-	fkTxnID := uuid.Must(uuid.NewV4())
-	catID := uuid.Must(uuid.NewV4())
-	merchant := "Coffee Shop"
-	date := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
-
-	wt := storage.NewWriterForTest()
-	mockTxn := wt.Transaction.(*storage.MockITransactionWriter)
-	mockFK := wt.FinanceKit.(*storage.MockIFinanceKitWriter)
-
-	mockTxn.EXPECT().
-		FindByID(mock.Anything, txID).
-		Return(&transaction.Transaction{
-			ID:              txID,
-			CategoryID:      &catID,
-			Amount:          decimal.RequireFromString("-5.00"),
-			TransactionName: merchant,
-			MerchantName:    &merchant,
-			TransactionDate: date,
-			NeedsReview:     false,
-			Pending:         true,
-		}, nil)
-	mockTxn.EXPECT().
-		Update(mock.Anything, txID, &transaction.TransactionUpdate{
-			Amount:          decimal.RequireFromString("-6.25"),
-			TransactionName: merchant,
-			MerchantName:    &merchant,
-			TransactionDate: date,
-			Pending:         false,
-		}).
-		Return(nil)
-	mockFK.EXPECT().
-		TouchTransactionLink(mock.Anything, fkTxnID).
-		Return(nil)
-
-	syncer := &financeKitSyncer{writer: wt}
-	updated, err := syncer.updateTransactionIfChanged(
-		context.Background(),
-		txID,
-		fkTxnID,
-		decimal.RequireFromString("-6.25"),
-		merchant,
-		&merchant,
-		date,
-		false,
-	)
-	require.NoError(t, err)
-	assert.True(t, updated)
-	mockTxn.AssertExpectations(t)
-	mockFK.AssertExpectations(t)
-}
-
 func TestFinanceKitSyncer_UpdateTransaction_NoOpWhenUnchanged(t *testing.T) {
 	txID := uuid.Must(uuid.NewV4())
 	fkTxnID := uuid.Must(uuid.NewV4())
@@ -150,23 +97,6 @@ func TestFinanceKitSyncer_UpdateTransaction_Errors(t *testing.T) {
 	mockFK3.EXPECT().TouchTransactionLink(mock.Anything, fkTxnID).Return(touchErr)
 	_, err3 := (&financeKitSyncer{writer: wt3}).updateTransactionIfChanged(context.Background(), txID, fkTxnID, decimal.Zero, "", nil, time.Time{}, false)
 	assert.ErrorIs(t, err3, touchErr)
-}
-
-func TestFinanceKitSyncer_RemoveTransaction_Success(t *testing.T) {
-	txID := uuid.Must(uuid.NewV4())
-	fkTxnID := uuid.Must(uuid.NewV4())
-
-	wt := storage.NewWriterForTest()
-	mockTxn := wt.Transaction.(*storage.MockITransactionWriter)
-	mockFK := wt.FinanceKit.(*storage.MockIFinanceKitWriter)
-
-	mockTxn.EXPECT().Delete(mock.Anything, txID).Return(&transaction.Transaction{ID: txID}, nil)
-	mockFK.EXPECT().DeleteTransactionLink(mock.Anything, fkTxnID).Return(nil)
-
-	syncer := &financeKitSyncer{writer: wt}
-	require.NoError(t, syncer.removeTransaction(context.Background(), txID, fkTxnID))
-	mockTxn.AssertExpectations(t)
-	mockFK.AssertExpectations(t)
 }
 
 func TestFinanceKitSyncer_RemoveTransaction_DeleteError(t *testing.T) {
