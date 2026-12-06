@@ -305,3 +305,94 @@ func TestFinanceKitLinkAccount_ExistingAccount_NotFound(t *testing.T) {
 	err := action.Perform(context.Background(), w)
 	assert.ErrorIs(t, err, ErrAccountNotFound)
 }
+
+func TestFinanceKitLinkAccount_ExistingAccount_TakeOverSetsSyncCutoffDateWhenSynced(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	oldFKID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	oldKeyID := uuid.Must(uuid.NewV4())
+	accID := uuid.Must(uuid.NewV4())
+	lastSynced := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	expectedCutoff := lastSynced.Add(-14 * 24 * time.Hour)
+
+	w, mockAccount, mockSync, mockFK, mockAPIKeys := newFKLinkTestWriter(t)
+	mockAccount.On("FindByIDForUpdate", mock.Anything, accID).Return(&account.Account{ID: accID}, nil)
+	mockSync.On("FindByAccountID", mock.Anything, accID).Return(&syncstore.Sync{
+		AccountID:    accID,
+		SyncType:     syncstore.SyncType_FinanceKit,
+		LastSyncedAt: &lastSynced,
+	}, nil)
+	mockFK.On("FindAccountLink", mock.Anything, fkID).Return(nil, nil)
+	mockFK.On("ListAccountLinksByAccountID", mock.Anything, accID).Return([]*fkstore.AccountLink{
+		{
+			FinanceKitAccountID: oldFKID,
+			AccountID:           accID,
+			APIKeyID:            oldKeyID,
+			InstitutionName:     "Apple",
+		},
+	}, nil)
+	mockAPIKeys.On("FindByID", mock.Anything, oldKeyID).Return(&apikeystore.APIKey{ID: oldKeyID, Name: "Phone A"}, nil)
+	mockFK.On("ReassignAccountOwner", mock.Anything, accID, keyID).Return(nil)
+	mockFK.On("CreateAccountLink", mock.Anything, mock.MatchedBy(func(l *fkstore.AccountLink) bool {
+		return l.FinanceKitAccountID == fkID &&
+			l.AccountID == accID &&
+			l.APIKeyID == keyID &&
+			l.SyncCutoffDate != nil &&
+			l.SyncCutoffDate.Equal(expectedCutoff)
+	})).Return(nil)
+
+	action := &FinanceKitLinkAccount{
+		FinanceKitAccountID: fkID,
+		APIKeyID:            keyID,
+		ExistingAccountID:   accID,
+		TakeOver:            true,
+	}
+
+	require.NoError(t, action.Perform(context.Background(), w))
+	assert.Equal(t, accID, action.AccountID)
+	mockFK.AssertExpectations(t)
+}
+
+func TestFinanceKitLinkAccount_ExistingAccount_TakeOverKeepsNilCutoffWhenNeverSynced(t *testing.T) {
+	fkID := uuid.Must(uuid.NewV4())
+	oldFKID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	oldKeyID := uuid.Must(uuid.NewV4())
+	accID := uuid.Must(uuid.NewV4())
+
+	w, mockAccount, mockSync, mockFK, mockAPIKeys := newFKLinkTestWriter(t)
+	mockAccount.On("FindByIDForUpdate", mock.Anything, accID).Return(&account.Account{ID: accID}, nil)
+	mockSync.On("FindByAccountID", mock.Anything, accID).Return(&syncstore.Sync{
+		AccountID:    accID,
+		SyncType:     syncstore.SyncType_FinanceKit,
+		LastSyncedAt: nil,
+	}, nil)
+	mockFK.On("FindAccountLink", mock.Anything, fkID).Return(nil, nil)
+	mockFK.On("ListAccountLinksByAccountID", mock.Anything, accID).Return([]*fkstore.AccountLink{
+		{
+			FinanceKitAccountID: oldFKID,
+			AccountID:           accID,
+			APIKeyID:            oldKeyID,
+			InstitutionName:     "Apple",
+		},
+	}, nil)
+	mockAPIKeys.On("FindByID", mock.Anything, oldKeyID).Return(&apikeystore.APIKey{ID: oldKeyID, Name: "Phone A"}, nil)
+	mockFK.On("ReassignAccountOwner", mock.Anything, accID, keyID).Return(nil)
+	mockFK.On("CreateAccountLink", mock.Anything, mock.MatchedBy(func(l *fkstore.AccountLink) bool {
+		return l.FinanceKitAccountID == fkID &&
+			l.AccountID == accID &&
+			l.APIKeyID == keyID &&
+			l.SyncCutoffDate == nil
+	})).Return(nil)
+
+	action := &FinanceKitLinkAccount{
+		FinanceKitAccountID: fkID,
+		APIKeyID:            keyID,
+		ExistingAccountID:   accID,
+		TakeOver:            true,
+	}
+
+	require.NoError(t, action.Perform(context.Background(), w))
+	assert.Equal(t, accID, action.AccountID)
+	mockFK.AssertExpectations(t)
+}

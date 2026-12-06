@@ -69,6 +69,15 @@ var FinancekitTransactionLinks = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		FinancekitAccountID: column{
+			Name:      "financekit_account_id",
+			DBType:    "uuid",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: financekitTransactionLinkIndexes{
 		FinancekitTransactionLinksPkey: index{
@@ -159,11 +168,12 @@ type financekitTransactionLinkColumns struct {
 	MerchantCategoryCode    column
 	CreatedAt               column
 	UpdatedAt               column
+	FinancekitAccountID     column
 }
 
 func (c financekitTransactionLinkColumns) AsSlice() []column {
 	return []column{
-		c.FinancekitTransactionID, c.TransactionID, c.AccountID, c.MerchantCategoryCode, c.CreatedAt, c.UpdatedAt,
+		c.FinancekitTransactionID, c.TransactionID, c.AccountID, c.MerchantCategoryCode, c.CreatedAt, c.UpdatedAt, c.FinancekitAccountID,
 	}
 }
 

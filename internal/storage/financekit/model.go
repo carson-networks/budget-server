@@ -14,13 +14,21 @@ type AccountLink struct {
 	TransactionToken    []byte
 	SyncVersion         int64
 	NeedsReconcile      bool
+	SyncCutoffDate      *time.Time
 }
 
 type TransactionLink struct {
 	FinanceKitTransactionID uuid.UUID
 	TransactionID           uuid.UUID
 	AccountID               uuid.UUID
+	FinanceKitAccountID     *uuid.UUID
 	MerchantCategoryCode    *int32
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+}
+
+type TransactionLinkWithDate struct {
+	FinanceKitTransactionID uuid.UUID
+	TransactionID           uuid.UUID
+	TransactionDate         time.Time
 }

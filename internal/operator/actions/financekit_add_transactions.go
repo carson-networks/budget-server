@@ -147,6 +147,63 @@ func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage
 			continue
 		}
 
+		if link.SyncCutoffDate != nil {
+			if !item.Pending && item.TransactionDate.Before(*link.SyncCutoffDate) {
+				a.Unchanged++
+				continue
+			}
+
+			rekeyTarget, err := writer.FinanceKit.FindUnclaimedTransactionLink(
+				ctx,
+				link.AccountID,
+				a.FinanceKitAccountID,
+				amount,
+				item.TransactionDate,
+				txName,
+			)
+			if err != nil {
+				return fmt.Errorf("finding unclaimed transaction link: %w", err)
+			}
+			if rekeyTarget != nil {
+				if err := writer.FinanceKit.RekeyTransactionLink(
+					ctx,
+					rekeyTarget.FinanceKitTransactionID,
+					item.FinanceKitTransactionID,
+					a.FinanceKitAccountID,
+					item.MerchantCategoryCode,
+				); err != nil {
+					return fmt.Errorf("rekeying transaction link: %w", err)
+				}
+				updateAction := &FinanceKitUpdateTransaction{
+					TransactionID:           rekeyTarget.TransactionID,
+					FinanceKitTransactionID: item.FinanceKitTransactionID,
+					Amount:                  amount,
+					Name:                    txName,
+					MerchantName:            item.MerchantName,
+					Date:                    item.TransactionDate,
+					Pending:                 item.Pending,
+				}
+				if err := updateAction.Perform(ctx, writer); err != nil {
+					return err
+				}
+				if updateAction.Updated {
+					a.Updated++
+				} else {
+					a.Unchanged++
+				}
+				delete(existingLinks, rekeyTarget.FinanceKitTransactionID)
+				fkAccID := a.FinanceKitAccountID
+				existingLinks[item.FinanceKitTransactionID] = &fkstore.TransactionLink{
+					FinanceKitTransactionID: item.FinanceKitTransactionID,
+					TransactionID:           rekeyTarget.TransactionID,
+					AccountID:               link.AccountID,
+					FinanceKitAccountID:     &fkAccID,
+					MerchantCategoryCode:    item.MerchantCategoryCode,
+				}
+				continue
+			}
+		}
+
 		txID, err := writer.Transaction.Insert(ctx, &transaction.TransactionCreate{
 			AccountID:       link.AccountID,
 			CategoryID:      nil,
@@ -161,10 +218,12 @@ func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage
 			return fmt.Errorf("inserting transaction: %w", err)
 		}
 
+		fkAccID := a.FinanceKitAccountID
 		newLink := &fkstore.TransactionLink{
 			FinanceKitTransactionID: item.FinanceKitTransactionID,
 			TransactionID:           txID,
 			AccountID:               link.AccountID,
+			FinanceKitAccountID:     &fkAccID,
 			MerchantCategoryCode:    item.MerchantCategoryCode,
 		}
 		if err := writer.FinanceKit.CreateTransactionLink(ctx, newLink); err != nil {
@@ -195,26 +254,49 @@ func (a *FinanceKitAddTransactions) Perform(ctx context.Context, writer *storage
 	}
 
 	if a.Reconcile {
-		accountLinks, err := writer.FinanceKit.ListTransactionLinksByAccountID(ctx, link.AccountID)
-		if err != nil {
-			return fmt.Errorf("listing transaction links for reconcile: %w", err)
-		}
 		presentSet := make(map[uuid.UUID]struct{}, len(a.PresentTransactionIDs))
 		for _, id := range a.PresentTransactionIDs {
 			presentSet[id] = struct{}{}
 		}
-		for _, txLink := range accountLinks {
-			if _, present := presentSet[txLink.FinanceKitTransactionID]; present {
-				continue
+		if link.SyncCutoffDate != nil {
+			accountLinks, err := writer.FinanceKit.ListTransactionLinksWithDatesByAccountID(ctx, link.AccountID)
+			if err != nil {
+				return fmt.Errorf("listing transaction links for reconcile: %w", err)
 			}
-			removeAction := &FinanceKitRemoveTransaction{
-				TransactionID:           txLink.TransactionID,
-				FinanceKitTransactionID: txLink.FinanceKitTransactionID,
+			for _, txLink := range accountLinks {
+				if _, present := presentSet[txLink.FinanceKitTransactionID]; present {
+					continue
+				}
+				if txLink.TransactionDate.Before(*link.SyncCutoffDate) {
+					continue
+				}
+				removeAction := &FinanceKitRemoveTransaction{
+					TransactionID:           txLink.TransactionID,
+					FinanceKitTransactionID: txLink.FinanceKitTransactionID,
+				}
+				if err := removeAction.Perform(ctx, writer); err != nil {
+					return err
+				}
+				a.Deleted++
 			}
-			if err := removeAction.Perform(ctx, writer); err != nil {
-				return err
+		} else {
+			accountLinks, err := writer.FinanceKit.ListTransactionLinksByAccountID(ctx, link.AccountID)
+			if err != nil {
+				return fmt.Errorf("listing transaction links for reconcile: %w", err)
 			}
-			a.Deleted++
+			for _, txLink := range accountLinks {
+				if _, present := presentSet[txLink.FinanceKitTransactionID]; present {
+					continue
+				}
+				removeAction := &FinanceKitRemoveTransaction{
+					TransactionID:           txLink.TransactionID,
+					FinanceKitTransactionID: txLink.FinanceKitTransactionID,
+				}
+				if err := removeAction.Perform(ctx, writer); err != nil {
+					return err
+				}
+				a.Deleted++
+			}
 		}
 	}
 

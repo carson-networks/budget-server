@@ -28,14 +28,15 @@ import (
 
 // FinancekitAccountLink is an object representing the database table.
 type FinancekitAccountLink struct {
-	FinancekitAccountID uuid.UUID        `db:"financekit_account_id,pk" `
-	AccountID           uuid.UUID        `db:"account_id" `
-	APIKeyID            uuid.UUID        `db:"api_key_id" `
-	InstitutionName     string           `db:"institution_name" `
-	CreatedAt           time.Time        `db:"created_at" `
-	TransactionToken    null.Val[[]byte] `db:"transaction_token" `
-	SyncVersion         int64            `db:"sync_version" `
-	NeedsReconcile      bool             `db:"needs_reconcile" `
+	FinancekitAccountID uuid.UUID           `db:"financekit_account_id,pk" `
+	AccountID           uuid.UUID           `db:"account_id" `
+	APIKeyID            uuid.UUID           `db:"api_key_id" `
+	InstitutionName     string              `db:"institution_name" `
+	CreatedAt           time.Time           `db:"created_at" `
+	TransactionToken    null.Val[[]byte]    `db:"transaction_token" `
+	SyncVersion         int64               `db:"sync_version" `
+	NeedsReconcile      bool                `db:"needs_reconcile" `
+	SyncCutoffDate      null.Val[time.Time] `db:"sync_cutoff_date" `
 
 	R financekitAccountLinkR `db:"-" `
 }
@@ -68,7 +69,7 @@ type financekitAccountLinkRLoaded struct {
 
 func buildFinancekitAccountLinkColumns(tableName string) financekitAccountLinkColumns {
 	columnsExpr := expr.NewColumnsExpr(
-		"financekit_account_id", "account_id", "api_key_id", "institution_name", "created_at", "transaction_token", "sync_version", "needs_reconcile",
+		"financekit_account_id", "account_id", "api_key_id", "institution_name", "created_at", "transaction_token", "sync_version", "needs_reconcile", "sync_cutoff_date",
 	)
 
 	if tableName != "" {
@@ -86,6 +87,7 @@ func buildFinancekitAccountLinkColumns(tableName string) financekitAccountLinkCo
 		TransactionToken:    buildFinancekitAccountLinkColumn(tableName, "transaction_token"),
 		SyncVersion:         buildFinancekitAccountLinkColumn(tableName, "sync_version"),
 		NeedsReconcile:      buildFinancekitAccountLinkColumn(tableName, "needs_reconcile"),
+		SyncCutoffDate:      buildFinancekitAccountLinkColumn(tableName, "sync_cutoff_date"),
 	}
 }
 
@@ -100,6 +102,7 @@ type financekitAccountLinkColumns struct {
 	TransactionToken    financekitAccountLinkColumn
 	SyncVersion         financekitAccountLinkColumn
 	NeedsReconcile      financekitAccountLinkColumn
+	SyncCutoffDate      financekitAccountLinkColumn
 }
 
 // Alias returns the current table alias for the columns set.
@@ -145,18 +148,19 @@ func (c financekitAccountLinkColumn) ShouldOmitParens() bool {
 // All values are optional, and do not have to be set
 // Generated columns are not included
 type FinancekitAccountLinkSetter struct {
-	FinancekitAccountID omit.Val[uuid.UUID]  `db:"financekit_account_id,pk" `
-	AccountID           omit.Val[uuid.UUID]  `db:"account_id" `
-	APIKeyID            omit.Val[uuid.UUID]  `db:"api_key_id" `
-	InstitutionName     omit.Val[string]     `db:"institution_name" `
-	CreatedAt           omit.Val[time.Time]  `db:"created_at" `
-	TransactionToken    omitnull.Val[[]byte] `db:"transaction_token" `
-	SyncVersion         omit.Val[int64]      `db:"sync_version" `
-	NeedsReconcile      omit.Val[bool]       `db:"needs_reconcile" `
+	FinancekitAccountID omit.Val[uuid.UUID]     `db:"financekit_account_id,pk" `
+	AccountID           omit.Val[uuid.UUID]     `db:"account_id" `
+	APIKeyID            omit.Val[uuid.UUID]     `db:"api_key_id" `
+	InstitutionName     omit.Val[string]        `db:"institution_name" `
+	CreatedAt           omit.Val[time.Time]     `db:"created_at" `
+	TransactionToken    omitnull.Val[[]byte]    `db:"transaction_token" `
+	SyncVersion         omit.Val[int64]         `db:"sync_version" `
+	NeedsReconcile      omit.Val[bool]          `db:"needs_reconcile" `
+	SyncCutoffDate      omitnull.Val[time.Time] `db:"sync_cutoff_date" `
 }
 
 func (s FinancekitAccountLinkSetter) SetColumns() []string {
-	vals := make([]string, 0, 8)
+	vals := make([]string, 0, 9)
 	if s.FinancekitAccountID.IsValue() {
 		vals = append(vals, "financekit_account_id")
 	}
@@ -180,6 +184,9 @@ func (s FinancekitAccountLinkSetter) SetColumns() []string {
 	}
 	if s.NeedsReconcile.IsValue() {
 		vals = append(vals, "needs_reconcile")
+	}
+	if s.SyncCutoffDate.IsValue() || s.SyncCutoffDate.IsNull() {
+		vals = append(vals, "sync_cutoff_date")
 	}
 	return vals
 }
@@ -208,6 +215,9 @@ func (s FinancekitAccountLinkSetter) Overwrite(t *FinancekitAccountLink) {
 	}
 	if s.NeedsReconcile.IsValue() {
 		t.NeedsReconcile = s.NeedsReconcile.MustGet()
+	}
+	if s.SyncCutoffDate.IsValue() || s.SyncCutoffDate.IsNull() {
+		t.SyncCutoffDate = s.SyncCutoffDate.MustGetNull()
 	}
 }
 
@@ -257,6 +267,11 @@ func (s *FinancekitAccountLinkSetter) Apply(q *dialect.InsertQuery) {
 				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
 			}
 			return psql.Arg(s.NeedsReconcile.MustGet()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.SyncCutoffDate.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.SyncCutoffDate.MustGetNull()).WriteSQL(ctx, w, d, start)
 		}))
 }
 
@@ -265,7 +280,7 @@ func (s FinancekitAccountLinkSetter) UpdateMod() bob.Mod[*dialect.UpdateQuery] {
 }
 
 func (s FinancekitAccountLinkSetter) Expressions(prefix ...string) []bob.Expression {
-	exprs := make([]bob.Expression, 0, 8)
+	exprs := make([]bob.Expression, 0, 9)
 
 	if s.FinancekitAccountID.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
@@ -323,6 +338,13 @@ func (s FinancekitAccountLinkSetter) Expressions(prefix ...string) []bob.Express
 		}})
 	}
 
+	if s.SyncCutoffDate.IsValue() || s.SyncCutoffDate.IsNull() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "sync_cutoff_date")...),
+			psql.Arg(s.SyncCutoffDate),
+		}})
+	}
+
 	return exprs
 }
 
@@ -333,7 +355,7 @@ func financekitAccountLinkScanMapper(ctx context.Context, cols []string) (scan.B
 		idx int
 		dst func(o *FinancekitAccountLink) any
 	}
-	targets := make([]target, 0, 8)
+	targets := make([]target, 0, 9)
 	for i, col := range cols {
 		switch col {
 		case "financekit_account_id":
@@ -352,6 +374,8 @@ func financekitAccountLinkScanMapper(ctx context.Context, cols []string) (scan.B
 			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.SyncVersion }})
 		case "needs_reconcile":
 			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.NeedsReconcile }})
+		case "sync_cutoff_date":
+			targets = append(targets, target{i, func(o *FinancekitAccountLink) any { return &o.SyncCutoffDate }})
 		}
 	}
 
@@ -797,6 +821,7 @@ type financekitAccountLinkWhere[Q psql.Filterable] struct {
 	TransactionToken    psql.WhereNullMod[Q, []byte]
 	SyncVersion         psql.WhereMod[Q, int64]
 	NeedsReconcile      psql.WhereMod[Q, bool]
+	SyncCutoffDate      psql.WhereNullMod[Q, time.Time]
 	R                   financekitAccountLinkWhereR[Q]
 }
 
@@ -815,6 +840,7 @@ func buildFinancekitAccountLinkWhere[Q psql.Filterable](cols financekitAccountLi
 		TransactionToken:    psql.WhereNull[Q, []byte](cols.TransactionToken.Expression),
 		SyncVersion:         psql.Where[Q, int64](cols.SyncVersion.Expression),
 		NeedsReconcile:      psql.Where[Q, bool](cols.NeedsReconcile.Expression),
+		SyncCutoffDate:      psql.WhereNull[Q, time.Time](cols.SyncCutoffDate.Expression),
 		R:                   financekitAccountLinkWhereR[Q]{cols: cols},
 	}
 }

@@ -28,12 +28,13 @@ import (
 
 // FinancekitTransactionLink is an object representing the database table.
 type FinancekitTransactionLink struct {
-	FinancekitTransactionID uuid.UUID       `db:"financekit_transaction_id,pk" `
-	TransactionID           uuid.UUID       `db:"transaction_id" `
-	AccountID               uuid.UUID       `db:"account_id" `
-	MerchantCategoryCode    null.Val[int32] `db:"merchant_category_code" `
-	CreatedAt               time.Time       `db:"created_at" `
-	UpdatedAt               time.Time       `db:"updated_at" `
+	FinancekitTransactionID uuid.UUID           `db:"financekit_transaction_id,pk" `
+	TransactionID           uuid.UUID           `db:"transaction_id" `
+	AccountID               uuid.UUID           `db:"account_id" `
+	MerchantCategoryCode    null.Val[int32]     `db:"merchant_category_code" `
+	CreatedAt               time.Time           `db:"created_at" `
+	UpdatedAt               time.Time           `db:"updated_at" `
+	FinancekitAccountID     null.Val[uuid.UUID] `db:"financekit_account_id" `
 
 	R financekitTransactionLinkR `db:"-" `
 }
@@ -66,7 +67,7 @@ type financekitTransactionLinkRLoaded struct {
 
 func buildFinancekitTransactionLinkColumns(tableName string) financekitTransactionLinkColumns {
 	columnsExpr := expr.NewColumnsExpr(
-		"financekit_transaction_id", "transaction_id", "account_id", "merchant_category_code", "created_at", "updated_at",
+		"financekit_transaction_id", "transaction_id", "account_id", "merchant_category_code", "created_at", "updated_at", "financekit_account_id",
 	)
 
 	if tableName != "" {
@@ -82,6 +83,7 @@ func buildFinancekitTransactionLinkColumns(tableName string) financekitTransacti
 		MerchantCategoryCode:    buildFinancekitTransactionLinkColumn(tableName, "merchant_category_code"),
 		CreatedAt:               buildFinancekitTransactionLinkColumn(tableName, "created_at"),
 		UpdatedAt:               buildFinancekitTransactionLinkColumn(tableName, "updated_at"),
+		FinancekitAccountID:     buildFinancekitTransactionLinkColumn(tableName, "financekit_account_id"),
 	}
 }
 
@@ -94,6 +96,7 @@ type financekitTransactionLinkColumns struct {
 	MerchantCategoryCode    financekitTransactionLinkColumn
 	CreatedAt               financekitTransactionLinkColumn
 	UpdatedAt               financekitTransactionLinkColumn
+	FinancekitAccountID     financekitTransactionLinkColumn
 }
 
 // Alias returns the current table alias for the columns set.
@@ -139,16 +142,17 @@ func (c financekitTransactionLinkColumn) ShouldOmitParens() bool {
 // All values are optional, and do not have to be set
 // Generated columns are not included
 type FinancekitTransactionLinkSetter struct {
-	FinancekitTransactionID omit.Val[uuid.UUID] `db:"financekit_transaction_id,pk" `
-	TransactionID           omit.Val[uuid.UUID] `db:"transaction_id" `
-	AccountID               omit.Val[uuid.UUID] `db:"account_id" `
-	MerchantCategoryCode    omitnull.Val[int32] `db:"merchant_category_code" `
-	CreatedAt               omit.Val[time.Time] `db:"created_at" `
-	UpdatedAt               omit.Val[time.Time] `db:"updated_at" `
+	FinancekitTransactionID omit.Val[uuid.UUID]     `db:"financekit_transaction_id,pk" `
+	TransactionID           omit.Val[uuid.UUID]     `db:"transaction_id" `
+	AccountID               omit.Val[uuid.UUID]     `db:"account_id" `
+	MerchantCategoryCode    omitnull.Val[int32]     `db:"merchant_category_code" `
+	CreatedAt               omit.Val[time.Time]     `db:"created_at" `
+	UpdatedAt               omit.Val[time.Time]     `db:"updated_at" `
+	FinancekitAccountID     omitnull.Val[uuid.UUID] `db:"financekit_account_id" `
 }
 
 func (s FinancekitTransactionLinkSetter) SetColumns() []string {
-	vals := make([]string, 0, 6)
+	vals := make([]string, 0, 7)
 	if s.FinancekitTransactionID.IsValue() {
 		vals = append(vals, "financekit_transaction_id")
 	}
@@ -166,6 +170,9 @@ func (s FinancekitTransactionLinkSetter) SetColumns() []string {
 	}
 	if s.UpdatedAt.IsValue() {
 		vals = append(vals, "updated_at")
+	}
+	if s.FinancekitAccountID.IsValue() || s.FinancekitAccountID.IsNull() {
+		vals = append(vals, "financekit_account_id")
 	}
 	return vals
 }
@@ -188,6 +195,9 @@ func (s FinancekitTransactionLinkSetter) Overwrite(t *FinancekitTransactionLink)
 	}
 	if s.UpdatedAt.IsValue() {
 		t.UpdatedAt = s.UpdatedAt.MustGet()
+	}
+	if s.FinancekitAccountID.IsValue() || s.FinancekitAccountID.IsNull() {
+		t.FinancekitAccountID = s.FinancekitAccountID.MustGetNull()
 	}
 }
 
@@ -227,6 +237,11 @@ func (s *FinancekitTransactionLinkSetter) Apply(q *dialect.InsertQuery) {
 				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
 			}
 			return psql.Arg(s.UpdatedAt.MustGet()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.FinancekitAccountID.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.FinancekitAccountID.MustGetNull()).WriteSQL(ctx, w, d, start)
 		}))
 }
 
@@ -235,7 +250,7 @@ func (s FinancekitTransactionLinkSetter) UpdateMod() bob.Mod[*dialect.UpdateQuer
 }
 
 func (s FinancekitTransactionLinkSetter) Expressions(prefix ...string) []bob.Expression {
-	exprs := make([]bob.Expression, 0, 6)
+	exprs := make([]bob.Expression, 0, 7)
 
 	if s.FinancekitTransactionID.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
@@ -279,6 +294,13 @@ func (s FinancekitTransactionLinkSetter) Expressions(prefix ...string) []bob.Exp
 		}})
 	}
 
+	if s.FinancekitAccountID.IsValue() || s.FinancekitAccountID.IsNull() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "financekit_account_id")...),
+			psql.Arg(s.FinancekitAccountID),
+		}})
+	}
+
 	return exprs
 }
 
@@ -289,7 +311,7 @@ func financekitTransactionLinkScanMapper(ctx context.Context, cols []string) (sc
 		idx int
 		dst func(o *FinancekitTransactionLink) any
 	}
-	targets := make([]target, 0, 6)
+	targets := make([]target, 0, 7)
 	for i, col := range cols {
 		switch col {
 		case "financekit_transaction_id":
@@ -304,6 +326,8 @@ func financekitTransactionLinkScanMapper(ctx context.Context, cols []string) (sc
 			targets = append(targets, target{i, func(o *FinancekitTransactionLink) any { return &o.CreatedAt }})
 		case "updated_at":
 			targets = append(targets, target{i, func(o *FinancekitTransactionLink) any { return &o.UpdatedAt }})
+		case "financekit_account_id":
+			targets = append(targets, target{i, func(o *FinancekitTransactionLink) any { return &o.FinancekitAccountID }})
 		}
 	}
 
@@ -747,6 +771,7 @@ type financekitTransactionLinkWhere[Q psql.Filterable] struct {
 	MerchantCategoryCode    psql.WhereNullMod[Q, int32]
 	CreatedAt               psql.WhereMod[Q, time.Time]
 	UpdatedAt               psql.WhereMod[Q, time.Time]
+	FinancekitAccountID     psql.WhereNullMod[Q, uuid.UUID]
 	R                       financekitTransactionLinkWhereR[Q]
 }
 
@@ -763,6 +788,7 @@ func buildFinancekitTransactionLinkWhere[Q psql.Filterable](cols financekitTrans
 		MerchantCategoryCode:    psql.WhereNull[Q, int32](cols.MerchantCategoryCode.Expression),
 		CreatedAt:               psql.Where[Q, time.Time](cols.CreatedAt.Expression),
 		UpdatedAt:               psql.Where[Q, time.Time](cols.UpdatedAt.Expression),
+		FinancekitAccountID:     psql.WhereNull[Q, uuid.UUID](cols.FinancekitAccountID.Expression),
 		R:                       financekitTransactionLinkWhereR[Q]{cols: cols},
 	}
 }
