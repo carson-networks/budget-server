@@ -9,6 +9,7 @@ import (
 	"github.com/gofrs/uuid/v5"
 	"github.com/shopspring/decimal"
 	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/psql"
 	"github.com/stephenafamo/bob/dialect/psql/sm"
 
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
@@ -147,90 +148,54 @@ func (r *Reader) FindUnclaimedTransactionLink(
 	txDate time.Time,
 	txName string,
 ) (*TransactionLink, error) {
-	const query = `
-		SELECT l.financekit_transaction_id, l.transaction_id, l.account_id, l.financekit_account_id, l.merchant_category_code, l.created_at, l.updated_at
-		FROM financekit_transaction_links l
-		INNER JOIN transactions t ON t.id = l.transaction_id
-		WHERE l.account_id = $1
-		  AND (l.financekit_account_id IS NULL OR l.financekit_account_id != $2)
-		  AND t.amount = $3
-		  AND DATE(t.transaction_date AT TIME ZONE 'UTC') = $4::date
-		  AND t.transaction_name = $5
-		ORDER BY l.created_at ASC, l.financekit_transaction_id ASC
-		LIMIT 1`
+	utcDate := txDate.UTC()
+	utcDayStart := time.Date(utcDate.Year(), utcDate.Month(), utcDate.Day(), 0, 0, 0, 0, time.UTC)
+	utcDayEnd := utcDayStart.Add(24 * time.Hour)
 
-	var link TransactionLink
-	var fkAccountID uuid.NullUUID
-	var mcc sql.NullInt32
-	rows, err := r.exec.QueryContext(
-		ctx,
-		query,
-		accountID,
-		claimingFKAccountID,
-		amount,
-		txDate.UTC().Format("2006-01-02"),
-		txName,
-	)
+	row, err := bobgen.FinancekitTransactionLinks.Query(
+		bobgen.SelectJoins.FinancekitTransactionLinks.InnerJoin.Transaction,
+		bobgen.SelectWhere.FinancekitTransactionLinks.AccountID.EQ(accountID),
+		sm.Where(psql.Or(
+			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.IsNull(),
+			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.NE(psql.Arg(claimingFKAccountID)),
+		)),
+		bobgen.SelectWhere.Transactions.Amount.EQ(amount),
+		bobgen.SelectWhere.Transactions.TransactionDate.GTE(utcDayStart),
+		bobgen.SelectWhere.Transactions.TransactionDate.LT(utcDayEnd),
+		bobgen.SelectWhere.Transactions.TransactionName.EQ(txName),
+		sm.OrderBy(bobgen.FinancekitTransactionLinks.Columns.CreatedAt).Asc(),
+		sm.OrderBy(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID).Asc(),
+		sm.Limit(1),
+	).One(ctx, r.exec)
 	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return nil, err
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
 		}
-		return nil, nil
-	}
-	if err := rows.Scan(
-		&link.FinanceKitTransactionID,
-		&link.TransactionID,
-		&link.AccountID,
-		&fkAccountID,
-		&mcc,
-		&link.CreatedAt,
-		&link.UpdatedAt,
-	); err != nil {
 		return nil, err
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if fkAccountID.Valid {
-		id := fkAccountID.UUID
-		link.FinanceKitAccountID = &id
-	}
-	if mcc.Valid {
-		v := mcc.Int32
-		link.MerchantCategoryCode = &v
-	}
-	return &link, nil
+	return bobTransactionLinkToModel(row), nil
 }
 
 // ListTransactionLinksWithDatesByAccountID returns all transaction links on accountID joined with their transaction_date.
 func (r *Reader) ListTransactionLinksWithDatesByAccountID(ctx context.Context, accountID uuid.UUID) ([]*TransactionLinkWithDate, error) {
-	const query = `
-		SELECT l.financekit_transaction_id, l.transaction_id, t.transaction_date
-		FROM financekit_transaction_links l
-		INNER JOIN transactions t ON t.id = l.transaction_id
-		WHERE l.account_id = $1`
-
-	rows, err := r.exec.QueryContext(ctx, query, accountID)
+	rows, err := bobgen.FinancekitTransactionLinks.Query(
+		bobgen.SelectWhere.FinancekitTransactionLinks.AccountID.EQ(accountID),
+		bobgen.SelectThenLoad.FinancekitTransactionLink.Transaction(),
+	).All(ctx, r.exec)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
-	var out []*TransactionLinkWithDate
-	for rows.Next() {
-		var item TransactionLinkWithDate
-		if err := rows.Scan(&item.FinanceKitTransactionID, &item.TransactionID, &item.TransactionDate); err != nil {
-			return nil, err
+	out := make([]*TransactionLinkWithDate, 0, len(rows))
+	for _, row := range rows {
+		if row.R.Transaction == nil {
+			continue
 		}
-		out = append(out, &item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+		out = append(out, &TransactionLinkWithDate{
+			FinanceKitTransactionID: row.FinancekitTransactionID,
+			TransactionID:           row.TransactionID,
+			TransactionDate:         row.R.Transaction.TransactionDate,
+		})
 	}
 	return out, nil
 }
