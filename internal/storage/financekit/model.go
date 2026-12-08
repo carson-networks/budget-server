@@ -16,6 +16,7 @@ type AccountLink struct {
 	NeedsReconcile      bool
 	SyncCutoffDate      *time.Time
 	Inactive            bool
+	PendingInitialSync  bool
 }
 
 type TransactionLink struct {

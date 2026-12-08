@@ -103,6 +103,7 @@ func (a *FinanceKitLinkAccount) linkNew(ctx context.Context, writer *storage.Wri
 		AccountID:           accountID,
 		APIKeyID:            a.APIKeyID,
 		InstitutionName:     a.NewAccount.InstitutionName,
+		PendingInitialSync:  true,
 	}); err != nil {
 		return err
 	}
@@ -161,7 +162,9 @@ func (a *FinanceKitLinkAccount) linkExisting(ctx context.Context, writer *storag
 		AccountID:           a.ExistingAccountID,
 		APIKeyID:            a.APIKeyID,
 		InstitutionName:     resolveInstitutionName(accountLinks, acc.SubType),
+		NeedsReconcile:      len(accountLinks) > 0,
 		SyncCutoffDate:      syncCutoffDate,
+		PendingInitialSync:  syncCutoffDate == nil,
 	}); err != nil {
 		return err
 	}

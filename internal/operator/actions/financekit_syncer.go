@@ -507,18 +507,27 @@ func stringPtrEqual(a, b *string) bool {
 	return *a == *b
 }
 
-func (s *financeKitSyncer) commitSyncState(ctx context.Context, nextToken []byte, clearNeedsReconcile bool) (int64, error) {
+func (s *financeKitSyncer) commitSyncState(
+	ctx context.Context,
+	nextToken []byte,
+	clearNeedsReconcile bool,
+	isTrailingSyncBatch bool,
+) (int64, error) {
+	clearPendingInitialSync := s.link.PendingInitialSync && isTrailingSyncBatch
 	syncVersion, err := s.writer.FinanceKit.AdvanceAccountSyncState(
 		ctx,
 		s.link.FinanceKitAccountID,
 		nextToken,
 		clearNeedsReconcile,
+		clearPendingInitialSync,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("advancing account sync state: %w", err)
 	}
-	if err := s.writer.Sync.TouchLastSyncedAt(ctx, s.link.AccountID); err != nil {
-		return 0, fmt.Errorf("updating last_synced_at: %w", err)
+	if !s.link.PendingInitialSync || isTrailingSyncBatch {
+		if err := s.writer.Sync.TouchLastSyncedAt(ctx, s.link.AccountID); err != nil {
+			return 0, fmt.Errorf("updating last_synced_at: %w", err)
+		}
 	}
 	return syncVersion, nil
 }

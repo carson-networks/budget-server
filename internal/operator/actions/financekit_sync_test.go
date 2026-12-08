@@ -232,7 +232,7 @@ func TestFinanceKitSync_MixedBatchSignAndNameFallback(t *testing.T) {
 		Once()
 
 	fkMock.EXPECT().
-		AdvanceAccountSyncState(mock.Anything, fkAccountID, nextToken, false).
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, nextToken, false, false).
 		Return(int64(5), nil)
 	w.Sync.(*storage.MockISyncWriter).EXPECT().
 		TouchLastSyncedAt(mock.Anything, accountID).
@@ -326,7 +326,7 @@ func TestFinanceKitSync_RepeatedBatchAllUnchanged(t *testing.T) {
 		}, nil).
 		Once()
 	fkMock.EXPECT().
-		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, false).
 		Return(int64(2), nil)
 	w.Sync.(*storage.MockISyncWriter).EXPECT().
 		TouchLastSyncedAt(mock.Anything, accountID).
@@ -462,7 +462,7 @@ func TestFinanceKitSync_UpdatesPendingToBookedAndDeletesRejectedAndUnknown(t *te
 	fkMock.EXPECT().DeleteTransactionLink(mock.Anything, deletedExistingFKID).Return(nil).Once()
 
 	fkMock.EXPECT().
-		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, false).
 		Return(int64(8), nil)
 	w.Sync.(*storage.MockISyncWriter).EXPECT().
 		TouchLastSyncedAt(mock.Anything, accountID).
@@ -560,7 +560,7 @@ func TestFinanceKitSync_SnapshotOnlyUpdatesLastSyncedAt(t *testing.T) {
 		Return(nil).
 		Once()
 	fkMock.EXPECT().
-		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, false).
 		Return(int64(4), nil)
 	w.Sync.(*storage.MockISyncWriter).EXPECT().
 		TouchLastSyncedAt(mock.Anything, accountID).
@@ -649,7 +649,7 @@ func TestFinanceKitSync_ReconcileRemovesStrayAndClearsNeedsReconcile(t *testing.
 			}
 
 			fkMock.EXPECT().
-				AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), true).
+				AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), true, false).
 				Return(int64(10), nil)
 			w.Sync.(*storage.MockISyncWriter).EXPECT().
 				TouchLastSyncedAt(mock.Anything, accountID).
@@ -723,7 +723,7 @@ func TestFinanceKitSync_CutoffSkipsPreCutoverBookedAndKeepsPending(t *testing.T)
 		Return(nil).
 		Once()
 	fkMock.EXPECT().
-		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, false).
 		Return(int64(2), nil)
 	w.Sync.(*storage.MockISyncWriter).EXPECT().
 		TouchLastSyncedAt(mock.Anything, accountID).
@@ -826,7 +826,7 @@ func TestFinanceKitSync_CutoffOverlapRekeyAndPendingToBooked(t *testing.T) {
 		Return(nil).
 		Once()
 	fkMock.EXPECT().
-		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, false).
 		Return(int64(2), nil)
 	w.Sync.(*storage.MockISyncWriter).EXPECT().
 		TouchLastSyncedAt(mock.Anything, accountID).
@@ -922,7 +922,7 @@ func TestFinanceKitSync_CutoffTwoIdenticalChargesStayTwo(t *testing.T) {
 		Once()
 
 	fkMock.EXPECT().
-		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false).
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, false).
 		Return(int64(2), nil)
 	w.Sync.(*storage.MockISyncWriter).EXPECT().
 		TouchLastSyncedAt(mock.Anything, accountID).
@@ -1007,7 +1007,7 @@ func TestFinanceKitSync_CutoffScopedReconcilePreservesPreCutover(t *testing.T) {
 	txMock.EXPECT().Delete(mock.Anything, postCutoverOrphanTx).Return(&transaction.Transaction{ID: postCutoverOrphanTx}, nil).Once()
 	fkMock.EXPECT().DeleteTransactionLink(mock.Anything, postCutoverOrphanFK).Return(nil).Once()
 	fkMock.EXPECT().
-		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), true).
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), true, false).
 		Return(int64(4), nil)
 	w.Sync.(*storage.MockISyncWriter).EXPECT().
 		TouchLastSyncedAt(mock.Anything, accountID).
@@ -1025,4 +1025,115 @@ func TestFinanceKitSync_CutoffScopedReconcilePreservesPreCutover(t *testing.T) {
 	assert.Equal(t, int32(1), action.Deleted)
 	txMock.AssertNotCalled(t, "Delete", mock.Anything, preCutoverOrphanTx)
 	fkMock.AssertNotCalled(t, "DeleteTransactionLink", mock.Anything, preCutoverOrphanFK)
+}
+
+func TestFinanceKitSync_PendingInitialSyncDefersLastSyncedAtUntilTrailingBatch(t *testing.T) {
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	txFKID := uuid.Must(uuid.NewV4())
+	txID := uuid.Must(uuid.NewV4())
+	txDate := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	asOf := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+
+	w1 := storage.NewWriterForTest()
+	fkMock1 := w1.FinanceKit.(*storage.MockIFinanceKitWriter)
+	txMock1 := w1.Transaction.(*storage.MockITransactionWriter)
+	syncMock1 := w1.Sync.(*storage.MockISyncWriter)
+
+	fkMock1.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         0,
+			PendingInitialSync:  true,
+		}, nil)
+	fkMock1.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{txFKID}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+	txMock1.EXPECT().
+		Insert(mock.Anything, mock.Anything).
+		Return(txID, nil).
+		Once()
+	fkMock1.EXPECT().
+		CreateTransactionLink(mock.Anything, mock.Anything).
+		Return(nil).
+		Once()
+	fkMock1.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte("chunk-1"), false, false).
+		Return(int64(1), nil)
+
+	chunkAction := &FinanceKitSync{
+		FinanceKitAccountID:  fkAccountID,
+		APIKeyID:             keyID,
+		NextTransactionToken: []byte("chunk-1"),
+		Transactions: []FinanceKitTransactionInput{
+			{
+				FinanceKitTransactionID: txFKID,
+				Amount:                  decimal.RequireFromString("12.00"),
+				Description:             "First Chunk Purchase",
+				TransactionDate:         txDate,
+			},
+		},
+	}
+	require.NoError(t, chunkAction.Perform(context.Background(), w1))
+	syncMock1.AssertNotCalled(t, "TouchLastSyncedAt", mock.Anything, mock.Anything)
+
+	w2 := storage.NewWriterForTest()
+	fkMock2 := w2.FinanceKit.(*storage.MockIFinanceKitWriter)
+	accMock2 := w2.Account.(*storage.MockIAccountWriter)
+	syncMock2 := w2.Sync.(*storage.MockISyncWriter)
+
+	fkMock2.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			TransactionToken:    []byte("chunk-1"),
+			SyncVersion:         1,
+			PendingInitialSync:  true,
+		}, nil)
+	fkMock2.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+	accMock2.EXPECT().
+		FindByIDForUpdate(mock.Anything, accountID).
+		Return(&account.Account{ID: accountID, Type: account.AccountTypeCash}, nil).
+		Once()
+	syncMock2.EXPECT().
+		FindByAccountID(mock.Anything, accountID).
+		Return(&syncstore.Sync{AccountID: accountID}, nil).
+		Once()
+	accMock2.EXPECT().
+		Update(mock.Anything, accountID, mock.Anything).
+		Return(nil).
+		Once()
+	syncMock2.EXPECT().
+		SetBalanceAsOf(mock.Anything, accountID, asOf).
+		Return(nil).
+		Once()
+	fkMock2.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, true).
+		Return(int64(2), nil)
+	syncMock2.EXPECT().
+		TouchLastSyncedAt(mock.Anything, accountID).
+		Return(nil).
+		Once()
+
+	trailingAction := &FinanceKitSync{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            keyID,
+		BalanceSnapshot: &FinanceKitBalanceSnapshot{
+			Booked: &FinanceKitBalanceEntry{
+				Amount:   decimal.RequireFromString("100.00"),
+				IsCredit: true,
+				AsOf:     asOf,
+			},
+		},
+	}
+	require.NoError(t, trailingAction.Perform(context.Background(), w2))
+	assert.Equal(t, int64(2), trailingAction.SyncVersion)
 }

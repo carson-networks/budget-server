@@ -72,7 +72,9 @@ func (a *FinanceKitSync) Perform(ctx context.Context, writer *storage.Writer) er
 	if err := syncer.applyBalanceAndLimit(ctx, a.BalanceSnapshot, a.CreditLimit); err != nil {
 		return err
 	}
-	syncVersion, err := syncer.commitSyncState(ctx, a.NextTransactionToken, a.Reconcile)
+	isTrailingSyncBatch := (len(a.Transactions) == 0 && len(a.DeletedTransactionIDs) == 0 && a.NextTransactionToken == nil) ||
+		a.BalanceSnapshot != nil || a.CreditLimit != nil || a.Reconcile
+	syncVersion, err := syncer.commitSyncState(ctx, a.NextTransactionToken, a.Reconcile, isTrailingSyncBatch)
 	if err != nil {
 		return err
 	}

@@ -49,6 +49,7 @@ func TestFinanceKitLinkAccount_NewAccount_CreatesAccountSyncAndLink(t *testing.T
 		AccountID:           accID,
 		APIKeyID:            keyID,
 		InstitutionName:     "Apple",
+		PendingInitialSync:  true,
 	}).Return(nil)
 
 	action := &FinanceKitLinkAccount{
@@ -220,6 +221,8 @@ func TestFinanceKitLinkAccount_ExistingAccount_DifferentFKID_TakeOver(t *testing
 		AccountID:           accID,
 		APIKeyID:            callerKeyID,
 		InstitutionName:     "Apple",
+		NeedsReconcile:      true,
+		PendingInitialSync:  true,
 	}).Return(nil)
 
 	action := &FinanceKitLinkAccount{
@@ -384,6 +387,8 @@ func TestFinanceKitLinkAccount_ExistingAccount_TakeOverKeepsNilCutoffWhenNeverSy
 			l.AccountID == accID &&
 			l.APIKeyID == keyID &&
 			!l.Inactive &&
+			l.NeedsReconcile &&
+			l.PendingInitialSync &&
 			l.SyncCutoffDate == nil
 	})).Return(nil)
 

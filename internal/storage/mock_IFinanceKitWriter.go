@@ -51,8 +51,8 @@ func (_m *MockIFinanceKitWriter) EXPECT() *MockIFinanceKitWriter_Expecter {
 }
 
 // AdvanceAccountSyncState provides a mock function for the type MockIFinanceKitWriter
-func (_mock *MockIFinanceKitWriter) AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error) {
-	ret := _mock.Called(ctx, financeKitAccountID, nextToken, clearNeedsReconcile)
+func (_mock *MockIFinanceKitWriter) AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool, clearPendingInitialSync bool) (int64, error) {
+	ret := _mock.Called(ctx, financeKitAccountID, nextToken, clearNeedsReconcile, clearPendingInitialSync)
 
 	if len(ret) == 0 {
 		panic("no return value specified for AdvanceAccountSyncState")
@@ -60,16 +60,16 @@ func (_mock *MockIFinanceKitWriter) AdvanceAccountSyncState(ctx context.Context,
 
 	var r0 int64
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, []byte, bool) (int64, error)); ok {
-		return returnFunc(ctx, financeKitAccountID, nextToken, clearNeedsReconcile)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, []byte, bool, bool) (int64, error)); ok {
+		return returnFunc(ctx, financeKitAccountID, nextToken, clearNeedsReconcile, clearPendingInitialSync)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, []byte, bool) int64); ok {
-		r0 = returnFunc(ctx, financeKitAccountID, nextToken, clearNeedsReconcile)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, []byte, bool, bool) int64); ok {
+		r0 = returnFunc(ctx, financeKitAccountID, nextToken, clearNeedsReconcile, clearPendingInitialSync)
 	} else {
 		r0 = ret.Get(0).(int64)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, []byte, bool) error); ok {
-		r1 = returnFunc(ctx, financeKitAccountID, nextToken, clearNeedsReconcile)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, []byte, bool, bool) error); ok {
+		r1 = returnFunc(ctx, financeKitAccountID, nextToken, clearNeedsReconcile, clearPendingInitialSync)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -86,11 +86,12 @@ type MockIFinanceKitWriter_AdvanceAccountSyncState_Call struct {
 //   - financeKitAccountID uuid.UUID
 //   - nextToken []byte
 //   - clearNeedsReconcile bool
-func (_e *MockIFinanceKitWriter_Expecter) AdvanceAccountSyncState(ctx any, financeKitAccountID any, nextToken any, clearNeedsReconcile any) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
-	return &MockIFinanceKitWriter_AdvanceAccountSyncState_Call{Call: _e.mock.On("AdvanceAccountSyncState", ctx, financeKitAccountID, nextToken, clearNeedsReconcile)}
+//   - clearPendingInitialSync bool
+func (_e *MockIFinanceKitWriter_Expecter) AdvanceAccountSyncState(ctx any, financeKitAccountID any, nextToken any, clearNeedsReconcile any, clearPendingInitialSync any) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
+	return &MockIFinanceKitWriter_AdvanceAccountSyncState_Call{Call: _e.mock.On("AdvanceAccountSyncState", ctx, financeKitAccountID, nextToken, clearNeedsReconcile, clearPendingInitialSync)}
 }
 
-func (_c *MockIFinanceKitWriter_AdvanceAccountSyncState_Call) Run(run func(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool)) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
+func (_c *MockIFinanceKitWriter_AdvanceAccountSyncState_Call) Run(run func(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool, clearPendingInitialSync bool)) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -108,11 +109,16 @@ func (_c *MockIFinanceKitWriter_AdvanceAccountSyncState_Call) Run(run func(ctx c
 		if args[3] != nil {
 			arg3 = args[3].(bool)
 		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -123,7 +129,7 @@ func (_c *MockIFinanceKitWriter_AdvanceAccountSyncState_Call) Return(n int64, er
 	return _c
 }
 
-func (_c *MockIFinanceKitWriter_AdvanceAccountSyncState_Call) RunAndReturn(run func(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error)) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
+func (_c *MockIFinanceKitWriter_AdvanceAccountSyncState_Call) RunAndReturn(run func(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool, clearPendingInitialSync bool) (int64, error)) *MockIFinanceKitWriter_AdvanceAccountSyncState_Call {
 	_c.Call.Return(run)
 	return _c
 }

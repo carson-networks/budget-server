@@ -68,7 +68,7 @@ type IFinanceKitWriter interface {
 	UpdateAccountLinkOwner(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID) error
 	ReactivateAccountLink(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID, syncCutoffDate *time.Time, needsReconcile bool) error
 	ResetAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID) (int64, error)
-	AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error)
+	AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool, clearPendingInitialSync bool) (int64, error)
 	DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error
 	FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*fkstore.TransactionLink, error)
 	FindUnclaimedTransactionLink(ctx context.Context, accountID uuid.UUID, claimingFKAccountID uuid.UUID, amount decimal.Decimal, txDate time.Time, txName string) (*fkstore.TransactionLink, error)

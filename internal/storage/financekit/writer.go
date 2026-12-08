@@ -39,6 +39,7 @@ func (w *Writer) CreateAccountLink(ctx context.Context, link *AccountLink) error
 		NeedsReconcile:      omit.From(link.NeedsReconcile),
 		SyncCutoffDate:      omitnull.FromPtr(link.SyncCutoffDate),
 		IsOwner:             omit.From(!link.Inactive),
+		PendingInitialSync:  omit.From(link.PendingInitialSync),
 	}
 	_, err := bobgen.FinancekitAccountLinks.Insert(setter).One(ctx, w.tx)
 	return err
@@ -75,11 +76,12 @@ func (w *Writer) ReactivateAccountLink(
 	needsReconcile bool,
 ) error {
 	setter := bobgen.FinancekitAccountLinkSetter{
-		APIKeyID:         omit.From(newAPIKeyID),
-		IsOwner:          omit.From(true),
-		TransactionToken: omitnull.FromNull(null.Val[[]byte]{}),
-		NeedsReconcile:   omit.From(needsReconcile),
-		SyncCutoffDate:   omitnull.FromPtr(syncCutoffDate),
+		APIKeyID:           omit.From(newAPIKeyID),
+		IsOwner:            omit.From(true),
+		TransactionToken:   omitnull.FromNull(null.Val[[]byte]{}),
+		NeedsReconcile:     omit.From(needsReconcile),
+		SyncCutoffDate:     omitnull.FromPtr(syncCutoffDate),
+		PendingInitialSync: omit.From(syncCutoffDate == nil),
 	}
 	_, err := bobgen.FinancekitAccountLinks.Update(
 		setter.UpdateMod(),
@@ -119,13 +121,22 @@ func (w *Writer) ResetAccountSyncState(ctx context.Context, financeKitAccountID 
 	return row.SyncVersion, nil
 }
 
-func (w *Writer) AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error) {
+func (w *Writer) AdvanceAccountSyncState(
+	ctx context.Context,
+	financeKitAccountID uuid.UUID,
+	nextToken []byte,
+	clearNeedsReconcile bool,
+	clearPendingInitialSync bool,
+) (int64, error) {
 	setter := bobgen.FinancekitAccountLinkSetter{}
 	if nextToken != nil {
 		setter.TransactionToken = omitnull.From(nextToken)
 	}
 	if clearNeedsReconcile {
 		setter.NeedsReconcile = omit.From(false)
+	}
+	if clearPendingInitialSync {
+		setter.PendingInitialSync = omit.From(false)
 	}
 	row, err := bobgen.FinancekitAccountLinks.Update(
 		setter.UpdateMod(),
