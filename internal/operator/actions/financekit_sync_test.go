@@ -453,7 +453,14 @@ func TestFinanceKitSync_UpdatesPendingToBookedAndDeletesRejectedAndUnknown(t *te
 		}).
 		Return(nil).
 		Once()
-	fkMock.EXPECT().TouchTransactionLink(mock.Anything, settleFKID).Return(nil).Once()
+	fkMock.EXPECT().
+		UpdateTransactionLink(mock.Anything, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == settleFKID &&
+				l.WalletAmount != nil &&
+				l.WalletAmount.Equal(decimal.RequireFromString("-24.00"))
+		})).
+		Return(nil).
+		Once()
 
 	txMock.EXPECT().Delete(mock.Anything, rejectedExistingTxID).Return(&transaction.Transaction{ID: rejectedExistingTxID}, nil).Once()
 	fkMock.EXPECT().DeleteTransactionLink(mock.Anything, rejectedExistingFKID).Return(nil).Once()
@@ -697,6 +704,10 @@ func TestFinanceKitSync_CutoffSkipsPreCutoverBookedAndKeepsPending(t *testing.T)
 		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{oldBookedID, oldPendingID}).
 		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
 	fkMock.EXPECT().
+		ListUnclaimedPendingTransactionLinks(mock.Anything, accountID, fkAccountID).
+		Return([]*fkstore.UnclaimedPendingLink{}, nil).
+		Once()
+	fkMock.EXPECT().
 		FindUnclaimedTransactionLink(
 			mock.Anything,
 			accountID,
@@ -784,6 +795,10 @@ func TestFinanceKitSync_CutoffOverlapRekeyAndPendingToBooked(t *testing.T) {
 		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{newFKID}).
 		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
 	fkMock.EXPECT().
+		ListUnclaimedPendingTransactionLinks(mock.Anything, accountID, fkAccountID).
+		Return([]*fkstore.UnclaimedPendingLink{}, nil).
+		Once()
+	fkMock.EXPECT().
 		FindUnclaimedTransactionLink(
 			mock.Anything,
 			accountID,
@@ -799,7 +814,12 @@ func TestFinanceKitSync_CutoffOverlapRekeyAndPendingToBooked(t *testing.T) {
 		}, nil).
 		Once()
 	fkMock.EXPECT().
-		RekeyTransactionLink(mock.Anything, oldFKID, newFKID, fkAccountID, (*int32)(nil)).
+		RekeyTransactionLink(mock.Anything, oldFKID, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == newFKID &&
+				l.FinanceKitAccountID != nil &&
+				*l.FinanceKitAccountID == fkAccountID &&
+				l.MerchantCategoryCode == nil
+		})).
 		Return(nil).
 		Once()
 	txMock.EXPECT().
@@ -819,10 +839,6 @@ func TestFinanceKitSync_CutoffOverlapRekeyAndPendingToBooked(t *testing.T) {
 		Update(mock.Anything, existingTxID, mock.MatchedBy(func(u *transaction.TransactionUpdate) bool {
 			return !u.Pending && u.Amount.Equal(decimal.RequireFromString("-12.00"))
 		})).
-		Return(nil).
-		Once()
-	fkMock.EXPECT().
-		TouchTransactionLink(mock.Anything, newFKID).
 		Return(nil).
 		Once()
 	fkMock.EXPECT().
@@ -882,13 +898,19 @@ func TestFinanceKitSync_CutoffTwoIdenticalChargesStayTwo(t *testing.T) {
 	fkMock.EXPECT().
 		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{newFK1, newFK2}).
 		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+	fkMock.EXPECT().
+		ListUnclaimedPendingTransactionLinks(mock.Anything, accountID, fkAccountID).
+		Return([]*fkstore.UnclaimedPendingLink{}, nil).
+		Once()
 
 	fkMock.EXPECT().
 		FindUnclaimedTransactionLink(mock.Anything, accountID, fkAccountID, decimal.RequireFromString("-5.00"), txDate, "Coffee").
 		Return(&fkstore.TransactionLink{FinanceKitTransactionID: oldFK1, TransactionID: tx1, AccountID: accountID}, nil).
 		Once()
 	fkMock.EXPECT().
-		RekeyTransactionLink(mock.Anything, oldFK1, newFK1, fkAccountID, (*int32)(nil)).
+		RekeyTransactionLink(mock.Anything, oldFK1, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == newFK1 && l.FinanceKitAccountID != nil && *l.FinanceKitAccountID == fkAccountID
+		})).
 		Return(nil).
 		Once()
 	txMock.EXPECT().
@@ -907,7 +929,9 @@ func TestFinanceKitSync_CutoffTwoIdenticalChargesStayTwo(t *testing.T) {
 		Return(&fkstore.TransactionLink{FinanceKitTransactionID: oldFK2, TransactionID: tx2, AccountID: accountID}, nil).
 		Once()
 	fkMock.EXPECT().
-		RekeyTransactionLink(mock.Anything, oldFK2, newFK2, fkAccountID, (*int32)(nil)).
+		RekeyTransactionLink(mock.Anything, oldFK2, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == newFK2 && l.FinanceKitAccountID != nil && *l.FinanceKitAccountID == fkAccountID
+		})).
 		Return(nil).
 		Once()
 	txMock.EXPECT().
@@ -1136,4 +1160,480 @@ func TestFinanceKitSync_PendingInitialSyncDefersLastSyncedAtUntilTrailingBatch(t
 	}
 	require.NoError(t, trailingAction.Perform(context.Background(), w2))
 	assert.Equal(t, int64(2), trailingAction.SyncVersion)
+}
+
+func TestFinanceKitSync_CutoffOverlapRekeyWithTipMerchantEnrichmentAndMidnightShift(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	txMock := w.Transaction.(*storage.MockITransactionWriter)
+
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+
+	oldTipPendingFK := uuid.Must(uuid.NewV4())
+	oldTipPendingTx := uuid.Must(uuid.NewV4())
+	newBookedTipFK := uuid.Must(uuid.NewV4())
+
+	oldExactPendingFK := uuid.Must(uuid.NewV4())
+	oldExactPendingTx := uuid.Must(uuid.NewV4())
+	newExactPendingFK := uuid.Must(uuid.NewV4())
+
+	catID := uuid.Must(uuid.NewV4())
+	cutoff := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	authDate := time.Date(2026, 12, 4, 23, 50, 0, 0, time.UTC)
+	settledDate := time.Date(2026, 12, 5, 0, 15, 0, 0, time.UTC)
+	exactDate := time.Date(2026, 12, 5, 19, 0, 0, 0, time.UTC)
+	rawDesc := "TST* BISTRO 42"
+	enrichedMerchant := "Bistro 42"
+
+	fkMock.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         1,
+			SyncCutoffDate:      &cutoff,
+		}, nil)
+	fkMock.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{newBookedTipFK, newExactPendingFK}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+	fkMock.EXPECT().
+		ListUnclaimedPendingTransactionLinks(mock.Anything, accountID, fkAccountID).
+		Return([]*fkstore.UnclaimedPendingLink{
+			{
+				TransactionLink: fkstore.TransactionLink{
+					FinanceKitTransactionID: oldTipPendingFK,
+					TransactionID:           oldTipPendingTx,
+					AccountID:               accountID,
+					WalletDescription:       &rawDesc,
+				},
+				Amount:          decimal.RequireFromString("-20.00"),
+				TransactionName: rawDesc,
+				TransactionDate: authDate,
+			},
+			{
+				TransactionLink: fkstore.TransactionLink{
+					FinanceKitTransactionID: oldExactPendingFK,
+					TransactionID:           oldExactPendingTx,
+					AccountID:               accountID,
+					WalletDescription:       &rawDesc,
+				},
+				Amount:          decimal.RequireFromString("-50.00"),
+				TransactionName: rawDesc,
+				TransactionDate: exactDate,
+			},
+		}, nil).
+		Once()
+
+	fkMock.EXPECT().
+		FindUnclaimedTransactionLink(mock.Anything, accountID, fkAccountID, decimal.RequireFromString("-24.00"), settledDate, enrichedMerchant).
+		Return(nil, nil).
+		Once()
+	fkMock.EXPECT().
+		FindUnclaimedTransactionLink(mock.Anything, accountID, fkAccountID, decimal.RequireFromString("-50.00"), exactDate, rawDesc).
+		Return(&fkstore.TransactionLink{
+			FinanceKitTransactionID: oldExactPendingFK,
+			TransactionID:           oldExactPendingTx,
+			AccountID:               accountID,
+		}, nil).
+		Once()
+	fkMock.EXPECT().
+		RekeyTransactionLink(mock.Anything, oldExactPendingFK, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == newExactPendingFK
+		})).
+		Return(nil).
+		Once()
+	txMock.EXPECT().
+		FindByID(mock.Anything, oldExactPendingTx).
+		Return(&transaction.Transaction{
+			ID:              oldExactPendingTx,
+			AccountID:       accountID,
+			Amount:          decimal.RequireFromString("-50.00"),
+			TransactionName: rawDesc,
+			TransactionDate: exactDate,
+			Pending:         true,
+		}, nil).
+		Once()
+
+	fkMock.EXPECT().
+		RekeyTransactionLink(mock.Anything, oldTipPendingFK, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == newBookedTipFK &&
+				l.WalletAmount != nil &&
+				l.WalletAmount.Equal(decimal.RequireFromString("-24.00"))
+		})).
+		Return(nil).
+		Once()
+	txMock.EXPECT().
+		FindByID(mock.Anything, oldTipPendingTx).
+		Return(&transaction.Transaction{
+			ID:              oldTipPendingTx,
+			AccountID:       accountID,
+			CategoryID:      &catID,
+			Amount:          decimal.RequireFromString("-20.00"),
+			TransactionName: rawDesc,
+			TransactionDate: authDate,
+			NeedsReview:     false,
+			Pending:         true,
+		}, nil).
+		Once()
+	txMock.EXPECT().
+		Update(mock.Anything, oldTipPendingTx, mock.MatchedBy(func(u *transaction.TransactionUpdate) bool {
+			return !u.Pending &&
+				u.Amount.Equal(decimal.RequireFromString("-24.00")) &&
+				u.TransactionName == enrichedMerchant
+		})).
+		Return(nil).
+		Once()
+
+	fkMock.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, false).
+		Return(int64(2), nil)
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		TouchLastSyncedAt(mock.Anything, accountID).
+		Return(nil).
+		Once()
+
+	action := &FinanceKitSync{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            keyID,
+		Transactions: []FinanceKitTransactionInput{
+			{
+				FinanceKitTransactionID: newBookedTipFK,
+				Amount:                  decimal.RequireFromString("24.00"),
+				Description:             "BISTRO 42",
+				MerchantName:            &enrichedMerchant,
+				TransactionDate:         settledDate,
+				Pending:                 false,
+			},
+			{
+				FinanceKitTransactionID: newExactPendingFK,
+				Amount:                  decimal.RequireFromString("50.00"),
+				Description:             rawDesc,
+				TransactionDate:         exactDate,
+				Pending:                 true,
+			},
+		},
+	}
+
+	require.NoError(t, action.Perform(context.Background(), w))
+	assert.Equal(t, int32(0), action.Inserted)
+	assert.Equal(t, int32(1), action.Updated)
+	assert.Equal(t, int32(1), action.Unchanged)
+	txMock.AssertNotCalled(t, "Insert")
+}
+
+func TestFinanceKitSync_CutoffPreCutoverPendingSettlesAndRejectedPendingDeletes(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	txMock := w.Transaction.(*storage.MockITransactionWriter)
+
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+
+	oldHotelPendingFK := uuid.Must(uuid.NewV4())
+	oldHotelPendingTx := uuid.Must(uuid.NewV4())
+	newHotelBookedFK := uuid.Must(uuid.NewV4())
+
+	oldHoldPendingFK := uuid.Must(uuid.NewV4())
+	oldHoldPendingTx := uuid.Must(uuid.NewV4())
+	newHoldRejectedFK := uuid.Must(uuid.NewV4())
+
+	cutoff := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	preCutoffDate := time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC)
+	holdDate := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	hotelDesc := "GRAND HOTEL"
+	holdDesc := "GAS STATION AUTH"
+
+	fkMock.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         1,
+			SyncCutoffDate:      &cutoff,
+		}, nil)
+	fkMock.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{newHotelBookedFK, newHoldRejectedFK}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+	fkMock.EXPECT().
+		ListUnclaimedPendingTransactionLinks(mock.Anything, accountID, fkAccountID).
+		Return([]*fkstore.UnclaimedPendingLink{
+			{
+				TransactionLink: fkstore.TransactionLink{
+					FinanceKitTransactionID: oldHotelPendingFK,
+					TransactionID:           oldHotelPendingTx,
+					AccountID:               accountID,
+					WalletDescription:       &hotelDesc,
+				},
+				Amount:          decimal.RequireFromString("-300.00"),
+				TransactionName: hotelDesc,
+				TransactionDate: preCutoffDate,
+			},
+			{
+				TransactionLink: fkstore.TransactionLink{
+					FinanceKitTransactionID: oldHoldPendingFK,
+					TransactionID:           oldHoldPendingTx,
+					AccountID:               accountID,
+					WalletDescription:       &holdDesc,
+				},
+				Amount:          decimal.RequireFromString("-100.00"),
+				TransactionName: holdDesc,
+				TransactionDate: holdDate,
+			},
+		}, nil).
+		Once()
+
+	fkMock.EXPECT().
+		RekeyTransactionLink(mock.Anything, oldHotelPendingFK, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+			return l.FinanceKitTransactionID == newHotelBookedFK
+		})).
+		Return(nil).
+		Once()
+	txMock.EXPECT().
+		FindByID(mock.Anything, oldHotelPendingTx).
+		Return(&transaction.Transaction{
+			ID:              oldHotelPendingTx,
+			AccountID:       accountID,
+			Amount:          decimal.RequireFromString("-300.00"),
+			TransactionName: hotelDesc,
+			TransactionDate: preCutoffDate,
+			Pending:         true,
+		}, nil).
+		Once()
+	txMock.EXPECT().
+		Update(mock.Anything, oldHotelPendingTx, mock.MatchedBy(func(u *transaction.TransactionUpdate) bool {
+			return !u.Pending && u.Amount.Equal(decimal.RequireFromString("-325.00"))
+		})).
+		Return(nil).
+		Once()
+
+	txMock.EXPECT().Delete(mock.Anything, oldHoldPendingTx).Return(&transaction.Transaction{ID: oldHoldPendingTx}, nil).Once()
+	fkMock.EXPECT().DeleteTransactionLink(mock.Anything, oldHoldPendingFK).Return(nil).Once()
+
+	fkMock.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, false).
+		Return(int64(2), nil)
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		TouchLastSyncedAt(mock.Anything, accountID).
+		Return(nil).
+		Once()
+
+	action := &FinanceKitSync{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            keyID,
+		Transactions: []FinanceKitTransactionInput{
+			{
+				FinanceKitTransactionID: newHotelBookedFK,
+				Amount:                  decimal.RequireFromString("325.00"),
+				Description:             hotelDesc,
+				TransactionDate:         preCutoffDate,
+				Pending:                 false,
+			},
+			{
+				FinanceKitTransactionID: newHoldRejectedFK,
+				Amount:                  decimal.RequireFromString("100.00"),
+				Description:             holdDesc,
+				TransactionDate:         holdDate,
+				Rejected:                true,
+			},
+		},
+	}
+
+	require.NoError(t, action.Perform(context.Background(), w))
+	assert.Equal(t, int32(1), action.Updated)
+	assert.Equal(t, int32(1), action.Deleted)
+	assert.Equal(t, int32(0), action.Inserted)
+}
+
+func TestFinanceKitSync_CutoffPreservesWebUIManualEditsAndOrdersSameDayChronologically(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	txMock := w.Transaction.(*storage.MockITransactionWriter)
+
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+
+	oldMorningFK := uuid.Must(uuid.NewV4())
+	morningTxID := uuid.Must(uuid.NewV4())
+	newMorningFK := uuid.Must(uuid.NewV4())
+	newEveningFK := uuid.Must(uuid.NewV4())
+	eveningTxID := uuid.Must(uuid.NewV4())
+
+	cutoff := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	morningDate := time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)
+	eveningDate := time.Date(2026, 12, 5, 17, 0, 0, 0, time.UTC)
+	walletAmt := decimal.RequireFromString("-5.00")
+	walletName := "AMZN Mktp US"
+
+	fkMock.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         1,
+			SyncCutoffDate:      &cutoff,
+		}, nil)
+	fkMock.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{newEveningFK, newMorningFK}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+	fkMock.EXPECT().
+		ListUnclaimedPendingTransactionLinks(mock.Anything, accountID, fkAccountID).
+		Return([]*fkstore.UnclaimedPendingLink{}, nil).
+		Once()
+
+	mock.InOrder(
+		fkMock.EXPECT().
+			FindUnclaimedTransactionLink(mock.Anything, accountID, fkAccountID, walletAmt, morningDate, walletName).
+			Return(&fkstore.TransactionLink{
+				FinanceKitTransactionID: oldMorningFK,
+				TransactionID:           morningTxID,
+				AccountID:               accountID,
+				WalletAmount:            &walletAmt,
+				WalletTransactionName:   &walletName,
+				WalletTransactionDate:   &morningDate,
+			}, nil).
+			Once(),
+		fkMock.EXPECT().
+			RekeyTransactionLink(mock.Anything, oldMorningFK, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+				return l.FinanceKitTransactionID == newMorningFK
+			})).
+			Return(nil).
+			Once(),
+		txMock.EXPECT().
+			FindByID(mock.Anything, morningTxID).
+			Return(&transaction.Transaction{
+				ID:              morningTxID,
+				AccountID:       accountID,
+				Amount:          walletAmt,
+				TransactionName: "Birthday Gift (Renamed in Web UI)",
+				TransactionDate: morningDate,
+				Pending:         false,
+			}, nil).
+			Once(),
+		fkMock.EXPECT().
+			FindUnclaimedTransactionLink(mock.Anything, accountID, fkAccountID, walletAmt, eveningDate, walletName).
+			Return(nil, nil).
+			Once(),
+		txMock.EXPECT().
+			Insert(mock.Anything, mock.MatchedBy(func(c *transaction.TransactionCreate) bool {
+				return c.TransactionDate.Equal(eveningDate) && c.TransactionName == walletName
+			})).
+			Return(eveningTxID, nil).
+			Once(),
+		fkMock.EXPECT().
+			CreateTransactionLink(mock.Anything, mock.MatchedBy(func(l *fkstore.TransactionLink) bool {
+				return l.FinanceKitTransactionID == newEveningFK && l.TransactionID == eveningTxID
+			})).
+			Return(nil).
+			Once(),
+	)
+
+	fkMock.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), false, false).
+		Return(int64(2), nil)
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		TouchLastSyncedAt(mock.Anything, accountID).
+		Return(nil).
+		Once()
+
+	// Delivered newest-first (evening before morning), matching FinanceKit's reverse-chronological order.
+	action := &FinanceKitSync{
+		FinanceKitAccountID: fkAccountID,
+		APIKeyID:            keyID,
+		Transactions: []FinanceKitTransactionInput{
+			{
+				FinanceKitTransactionID: newEveningFK,
+				Amount:                  decimal.RequireFromString("5.00"),
+				Description:             walletName,
+				TransactionDate:         eveningDate,
+				Pending:                 false,
+			},
+			{
+				FinanceKitTransactionID: newMorningFK,
+				Amount:                  decimal.RequireFromString("5.00"),
+				Description:             walletName,
+				TransactionDate:         morningDate,
+				Pending:                 false,
+			},
+		},
+	}
+
+	require.NoError(t, action.Perform(context.Background(), w))
+	assert.Equal(t, int32(1), action.Inserted)
+	assert.Equal(t, int32(1), action.Unchanged)
+	assert.Equal(t, int32(0), action.Updated)
+	txMock.AssertNotCalled(t, "Update", mock.Anything, morningTxID, mock.Anything)
+}
+
+func TestFinanceKitSync_CutoffScopedReconcileRemovesOrphanedPreCutoverPending(t *testing.T) {
+	w := storage.NewWriterForTest()
+	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	txMock := w.Transaction.(*storage.MockITransactionWriter)
+
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	preCutoffBookedFK := uuid.Must(uuid.NewV4())
+	preCutoffBookedTx := uuid.Must(uuid.NewV4())
+	preCutoffPendingFK := uuid.Must(uuid.NewV4())
+	preCutoffPendingTx := uuid.Must(uuid.NewV4())
+	cutoff := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+
+	fkMock.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, fkAccountID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: fkAccountID,
+			AccountID:           accountID,
+			APIKeyID:            keyID,
+			SyncVersion:         3,
+			NeedsReconcile:      true,
+			SyncCutoffDate:      &cutoff,
+		}, nil)
+	fkMock.EXPECT().
+		FindTransactionLinksByIDs(mock.Anything, []uuid.UUID{}).
+		Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+	fkMock.EXPECT().
+		ListTransactionLinksWithDatesByAccountID(mock.Anything, accountID).
+		Return([]*fkstore.TransactionLinkWithDate{
+			{
+				FinanceKitTransactionID: preCutoffBookedFK,
+				TransactionID:           preCutoffBookedTx,
+				TransactionDate:         time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC),
+				Pending:                 false,
+			},
+			{
+				FinanceKitTransactionID: preCutoffPendingFK,
+				TransactionID:           preCutoffPendingTx,
+				TransactionDate:         time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC),
+				Pending:                 true,
+			},
+		}, nil).
+		Once()
+
+	txMock.EXPECT().Delete(mock.Anything, preCutoffPendingTx).Return(&transaction.Transaction{ID: preCutoffPendingTx}, nil).Once()
+	fkMock.EXPECT().DeleteTransactionLink(mock.Anything, preCutoffPendingFK).Return(nil).Once()
+	fkMock.EXPECT().
+		AdvanceAccountSyncState(mock.Anything, fkAccountID, []byte(nil), true, false).
+		Return(int64(4), nil)
+	w.Sync.(*storage.MockISyncWriter).EXPECT().
+		TouchLastSyncedAt(mock.Anything, accountID).
+		Return(nil).
+		Once()
+
+	action := &FinanceKitSync{
+		FinanceKitAccountID:   fkAccountID,
+		APIKeyID:              keyID,
+		Reconcile:             true,
+		PresentTransactionIDs: []uuid.UUID{},
+	}
+
+	require.NoError(t, action.Perform(context.Background(), w))
+	assert.Equal(t, int32(1), action.Deleted)
+	txMock.AssertNotCalled(t, "Delete", mock.Anything, preCutoffBookedTx)
 }

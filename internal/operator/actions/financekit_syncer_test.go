@@ -44,7 +44,7 @@ func TestFinanceKitSyncer_UpdateTransaction_NoOpWhenUnchanged(t *testing.T) {
 	updated, err := syncer.updateTransactionIfChanged(
 		context.Background(),
 		txID,
-		fkTxnID,
+		&fkstore.TransactionLink{FinanceKitTransactionID: fkTxnID},
 		decimal.RequireFromString("-5.0"),
 		merchant,
 		&merchant,
@@ -54,7 +54,7 @@ func TestFinanceKitSyncer_UpdateTransaction_NoOpWhenUnchanged(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, updated)
 	mockTxn.AssertNotCalled(t, "Update")
-	mockFK.AssertNotCalled(t, "TouchTransactionLink")
+	mockFK.AssertNotCalled(t, "UpdateTransactionLink")
 }
 
 func TestFinanceKitSyncer_UpdateTransaction_NotFound(t *testing.T) {
@@ -65,7 +65,16 @@ func TestFinanceKitSyncer_UpdateTransaction_NotFound(t *testing.T) {
 	mockTxn.EXPECT().FindByID(mock.Anything, txID).Return(nil, nil)
 
 	syncer := &financeKitSyncer{writer: wt}
-	_, err := syncer.updateTransactionIfChanged(context.Background(), txID, uuid.Must(uuid.NewV4()), decimal.Zero, "", nil, time.Time{}, false)
+	_, err := syncer.updateTransactionIfChanged(
+		context.Background(),
+		txID,
+		&fkstore.TransactionLink{FinanceKitTransactionID: uuid.Must(uuid.NewV4())},
+		decimal.Zero,
+		"",
+		nil,
+		time.Time{},
+		false,
+	)
 	assert.Error(t, err)
 	mockTxn.AssertNotCalled(t, "Update")
 }
@@ -73,20 +82,21 @@ func TestFinanceKitSyncer_UpdateTransaction_NotFound(t *testing.T) {
 func TestFinanceKitSyncer_UpdateTransaction_Errors(t *testing.T) {
 	txID := uuid.Must(uuid.NewV4())
 	fkTxnID := uuid.Must(uuid.NewV4())
+	linkMeta := &fkstore.TransactionLink{FinanceKitTransactionID: fkTxnID}
 	findErr := errors.New("find failed")
 	updateErr := errors.New("update failed")
 	touchErr := errors.New("touch failed")
 
 	wt1 := storage.NewWriterForTest()
 	wt1.Transaction.(*storage.MockITransactionWriter).EXPECT().FindByID(mock.Anything, txID).Return(nil, findErr)
-	_, err1 := (&financeKitSyncer{writer: wt1}).updateTransactionIfChanged(context.Background(), txID, fkTxnID, decimal.Zero, "", nil, time.Time{}, false)
+	_, err1 := (&financeKitSyncer{writer: wt1}).updateTransactionIfChanged(context.Background(), txID, linkMeta, decimal.Zero, "", nil, time.Time{}, false)
 	assert.ErrorIs(t, err1, findErr)
 
 	wt2 := storage.NewWriterForTest()
 	mockTxn2 := wt2.Transaction.(*storage.MockITransactionWriter)
 	mockTxn2.EXPECT().FindByID(mock.Anything, txID).Return(&transaction.Transaction{ID: txID, Pending: true}, nil)
 	mockTxn2.EXPECT().Update(mock.Anything, txID, mock.Anything).Return(updateErr)
-	_, err2 := (&financeKitSyncer{writer: wt2}).updateTransactionIfChanged(context.Background(), txID, fkTxnID, decimal.Zero, "", nil, time.Time{}, false)
+	_, err2 := (&financeKitSyncer{writer: wt2}).updateTransactionIfChanged(context.Background(), txID, linkMeta, decimal.Zero, "", nil, time.Time{}, false)
 	assert.ErrorIs(t, err2, updateErr)
 
 	wt3 := storage.NewWriterForTest()
@@ -94,8 +104,8 @@ func TestFinanceKitSyncer_UpdateTransaction_Errors(t *testing.T) {
 	mockFK3 := wt3.FinanceKit.(*storage.MockIFinanceKitWriter)
 	mockTxn3.EXPECT().FindByID(mock.Anything, txID).Return(&transaction.Transaction{ID: txID, Pending: true}, nil)
 	mockTxn3.EXPECT().Update(mock.Anything, txID, mock.Anything).Return(nil)
-	mockFK3.EXPECT().TouchTransactionLink(mock.Anything, fkTxnID).Return(touchErr)
-	_, err3 := (&financeKitSyncer{writer: wt3}).updateTransactionIfChanged(context.Background(), txID, fkTxnID, decimal.Zero, "", nil, time.Time{}, false)
+	mockFK3.EXPECT().UpdateTransactionLink(mock.Anything, linkMeta).Return(touchErr)
+	_, err3 := (&financeKitSyncer{writer: wt3}).updateTransactionIfChanged(context.Background(), txID, linkMeta, decimal.Zero, "", nil, time.Time{}, false)
 	assert.ErrorIs(t, err3, touchErr)
 }
 

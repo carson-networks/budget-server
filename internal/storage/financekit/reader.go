@@ -129,19 +129,39 @@ func bobTransactionLinkToModel(row *bobgen.FinancekitTransactionLink) *Transacti
 	if v, ok := row.MerchantCategoryCode.Get(); ok {
 		mcc = &v
 	}
+	var walletAmount *decimal.Decimal
+	if v, ok := row.WalletAmount.Get(); ok {
+		walletAmount = &v
+	}
+	var walletName *string
+	if v, ok := row.WalletTransactionName.Get(); ok {
+		walletName = &v
+	}
+	var walletDesc *string
+	if v, ok := row.WalletDescription.Get(); ok {
+		walletDesc = &v
+	}
+	var walletDate *time.Time
+	if v, ok := row.WalletTransactionDate.Get(); ok {
+		walletDate = &v
+	}
 	return &TransactionLink{
 		FinanceKitTransactionID: row.FinancekitTransactionID,
 		TransactionID:           row.TransactionID,
 		AccountID:               row.AccountID,
 		FinanceKitAccountID:     fkAccountID,
 		MerchantCategoryCode:    mcc,
+		WalletAmount:            walletAmount,
+		WalletTransactionName:   walletName,
+		WalletDescription:       walletDesc,
+		WalletTransactionDate:   walletDate,
 		CreatedAt:               row.CreatedAt,
 		UpdatedAt:               row.UpdatedAt,
 	}
 }
 
-// FindUnclaimedTransactionLink returns the oldest transaction link on accountID not yet claimed by claimingFKAccountID
-// whose linked transaction matches amount, UTC transaction date, and transaction_name, or nil if none matches.
+// FindUnclaimedTransactionLink returns the closest-timestamp transaction link on accountID not yet claimed by claimingFKAccountID
+// whose raw Wallet facts (falling back to transactions columns) match amount, UTC transaction date, and transaction_name.
 func (r *Reader) FindUnclaimedTransactionLink(
 	ctx context.Context,
 	accountID uuid.UUID,
@@ -150,25 +170,7 @@ func (r *Reader) FindUnclaimedTransactionLink(
 	txDate time.Time,
 	txName string,
 ) (*TransactionLink, error) {
-	utcDate := txDate.UTC()
-	utcDayStart := time.Date(utcDate.Year(), utcDate.Month(), utcDate.Day(), 0, 0, 0, 0, time.UTC)
-	utcDayEnd := utcDayStart.Add(24 * time.Hour)
-
-	row, err := bobgen.FinancekitTransactionLinks.Query(
-		bobgen.SelectJoins.FinancekitTransactionLinks.InnerJoin.Transaction,
-		bobgen.SelectWhere.FinancekitTransactionLinks.AccountID.EQ(accountID),
-		sm.Where(psql.Or(
-			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.IsNull(),
-			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.NE(psql.Arg(claimingFKAccountID)),
-		)),
-		bobgen.SelectWhere.Transactions.Amount.EQ(amount),
-		bobgen.SelectWhere.Transactions.TransactionDate.GTE(utcDayStart),
-		bobgen.SelectWhere.Transactions.TransactionDate.LT(utcDayEnd),
-		bobgen.SelectWhere.Transactions.TransactionName.EQ(txName),
-		sm.OrderBy(bobgen.FinancekitTransactionLinks.Columns.CreatedAt).Asc(),
-		sm.OrderBy(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID).Asc(),
-		sm.Limit(1),
-	).One(ctx, r.exec)
+	row, err := unclaimedTransactionLinkQuery(accountID, claimingFKAccountID, amount, txDate, txName).One(ctx, r.exec)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -178,7 +180,91 @@ func (r *Reader) FindUnclaimedTransactionLink(
 	return bobTransactionLinkToModel(row), nil
 }
 
-// ListTransactionLinksWithDatesByAccountID returns all transaction links on accountID joined with their transaction_date.
+func unclaimedTransactionLinkQuery(
+	accountID uuid.UUID,
+	claimingFKAccountID uuid.UUID,
+	amount decimal.Decimal,
+	txDate time.Time,
+	txName string,
+) bobgen.FinancekitTransactionLinksQuery {
+	utcDate := txDate.UTC()
+	utcDayStart := time.Date(utcDate.Year(), utcDate.Month(), utcDate.Day(), 0, 0, 0, 0, time.UTC)
+	utcDayEnd := utcDayStart.Add(24 * time.Hour)
+
+	effectiveAmount := psql.Raw("COALESCE(?, ?)", bobgen.FinancekitTransactionLinks.Columns.WalletAmount, bobgen.Transactions.Columns.Amount)
+	effectiveDate := psql.Raw("COALESCE(?, ?)", bobgen.FinancekitTransactionLinks.Columns.WalletTransactionDate, bobgen.Transactions.Columns.TransactionDate)
+	effectiveName := psql.Raw("COALESCE(?, ?)", bobgen.FinancekitTransactionLinks.Columns.WalletTransactionName, bobgen.Transactions.Columns.TransactionName)
+	distanceSeconds := psql.Raw("ABS(EXTRACT(EPOCH FROM (? - ?::timestamptz)))", effectiveDate, utcDate)
+
+	return bobgen.FinancekitTransactionLinks.Query(
+		bobgen.SelectJoins.FinancekitTransactionLinks.InnerJoin.Transaction,
+		bobgen.SelectWhere.FinancekitTransactionLinks.AccountID.EQ(accountID),
+		sm.Where(psql.Or(
+			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.IsNull(),
+			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.NE(psql.Arg(claimingFKAccountID)),
+		)),
+		sm.Where(effectiveAmount.EQ(psql.Arg(amount))),
+		sm.Where(effectiveDate.GTE(psql.Arg(utcDayStart))),
+		sm.Where(effectiveDate.LT(psql.Arg(utcDayEnd))),
+		sm.Where(effectiveName.EQ(psql.Arg(txName))),
+		sm.OrderBy(distanceSeconds).Asc(),
+		sm.OrderBy(bobgen.FinancekitTransactionLinks.Columns.CreatedAt).Asc(),
+		sm.OrderBy(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID).Asc(),
+		sm.Limit(1),
+	)
+}
+
+// ListUnclaimedPendingTransactionLinks returns all pending transaction links on accountID not yet claimed by claimingFKAccountID.
+func (r *Reader) ListUnclaimedPendingTransactionLinks(
+	ctx context.Context,
+	accountID uuid.UUID,
+	claimingFKAccountID uuid.UUID,
+) ([]*UnclaimedPendingLink, error) {
+	rows, err := bobgen.FinancekitTransactionLinks.Query(
+		bobgen.SelectJoins.FinancekitTransactionLinks.InnerJoin.Transaction,
+		bobgen.SelectWhere.FinancekitTransactionLinks.AccountID.EQ(accountID),
+		sm.Where(psql.Or(
+			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.IsNull(),
+			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.NE(psql.Arg(claimingFKAccountID)),
+		)),
+		bobgen.SelectWhere.Transactions.Pending.EQ(true),
+		bobgen.SelectThenLoad.FinancekitTransactionLink.Transaction(),
+		sm.OrderBy(bobgen.FinancekitTransactionLinks.Columns.CreatedAt).Asc(),
+		sm.OrderBy(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID).Asc(),
+	).All(ctx, r.exec)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]*UnclaimedPendingLink, 0, len(rows))
+	for _, row := range rows {
+		if row.R.Transaction == nil {
+			continue
+		}
+		link := bobTransactionLinkToModel(row)
+		amount := row.R.Transaction.Amount
+		if link.WalletAmount != nil {
+			amount = *link.WalletAmount
+		}
+		txName := row.R.Transaction.TransactionName
+		if link.WalletTransactionName != nil {
+			txName = *link.WalletTransactionName
+		}
+		txDate := row.R.Transaction.TransactionDate
+		if link.WalletTransactionDate != nil {
+			txDate = *link.WalletTransactionDate
+		}
+		out = append(out, &UnclaimedPendingLink{
+			TransactionLink: *link,
+			Amount:          amount,
+			TransactionName: txName,
+			TransactionDate: txDate,
+		})
+	}
+	return out, nil
+}
+
+// ListTransactionLinksWithDatesByAccountID returns all transaction links on accountID joined with their effective date and pending flag.
 func (r *Reader) ListTransactionLinksWithDatesByAccountID(ctx context.Context, accountID uuid.UUID) ([]*TransactionLinkWithDate, error) {
 	rows, err := bobgen.FinancekitTransactionLinks.Query(
 		bobgen.SelectWhere.FinancekitTransactionLinks.AccountID.EQ(accountID),
@@ -193,10 +279,15 @@ func (r *Reader) ListTransactionLinksWithDatesByAccountID(ctx context.Context, a
 		if row.R.Transaction == nil {
 			continue
 		}
+		txDate := row.R.Transaction.TransactionDate
+		if v, ok := row.WalletTransactionDate.Get(); ok {
+			txDate = v
+		}
 		out = append(out, &TransactionLinkWithDate{
 			FinanceKitTransactionID: row.FinancekitTransactionID,
 			TransactionID:           row.TransactionID,
-			TransactionDate:         row.R.Transaction.TransactionDate,
+			TransactionDate:         txDate,
+			Pending:                 row.R.Transaction.Pending,
 		})
 	}
 	return out, nil

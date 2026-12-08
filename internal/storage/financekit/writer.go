@@ -156,6 +156,10 @@ func (w *Writer) CreateTransactionLink(ctx context.Context, link *TransactionLin
 		AccountID:               omit.From(link.AccountID),
 		FinancekitAccountID:     omitnull.FromPtr(link.FinanceKitAccountID),
 		MerchantCategoryCode:    omitnull.FromPtr(link.MerchantCategoryCode),
+		WalletAmount:            omitnull.FromPtr(link.WalletAmount),
+		WalletTransactionName:   omitnull.FromPtr(link.WalletTransactionName),
+		WalletDescription:       omitnull.FromPtr(link.WalletDescription),
+		WalletTransactionDate:   omitnull.FromPtr(link.WalletTransactionDate),
 	}
 	_, err := bobgen.FinancekitTransactionLinks.Insert(setter).One(ctx, w.tx)
 	return err
@@ -164,14 +168,16 @@ func (w *Writer) CreateTransactionLink(ctx context.Context, link *TransactionLin
 func (w *Writer) RekeyTransactionLink(
 	ctx context.Context,
 	oldFinanceKitTxnID uuid.UUID,
-	newFinanceKitTxnID uuid.UUID,
-	newFinanceKitAccountID uuid.UUID,
-	mcc *int32,
+	newLink *TransactionLink,
 ) error {
 	setter := bobgen.FinancekitTransactionLinkSetter{
-		FinancekitTransactionID: omit.From(newFinanceKitTxnID),
-		FinancekitAccountID:     omitnull.From(newFinanceKitAccountID),
-		MerchantCategoryCode:    omitnull.FromPtr(mcc),
+		FinancekitTransactionID: omit.From(newLink.FinanceKitTransactionID),
+		FinancekitAccountID:     omitnull.FromPtr(newLink.FinanceKitAccountID),
+		MerchantCategoryCode:    omitnull.FromPtr(newLink.MerchantCategoryCode),
+		WalletAmount:            omitnull.FromPtr(newLink.WalletAmount),
+		WalletTransactionName:   omitnull.FromPtr(newLink.WalletTransactionName),
+		WalletDescription:       omitnull.FromPtr(newLink.WalletDescription),
+		WalletTransactionDate:   omitnull.FromPtr(newLink.WalletTransactionDate),
 	}
 	_, err := bobgen.FinancekitTransactionLinks.Update(
 		setter.UpdateMod(),
@@ -181,10 +187,18 @@ func (w *Writer) RekeyTransactionLink(
 	return err
 }
 
-func (w *Writer) TouchTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error {
+func (w *Writer) UpdateTransactionLink(ctx context.Context, link *TransactionLink) error {
+	setter := bobgen.FinancekitTransactionLinkSetter{
+		MerchantCategoryCode:  omitnull.FromPtr(link.MerchantCategoryCode),
+		WalletAmount:          omitnull.FromPtr(link.WalletAmount),
+		WalletTransactionName: omitnull.FromPtr(link.WalletTransactionName),
+		WalletDescription:     omitnull.FromPtr(link.WalletDescription),
+		WalletTransactionDate: omitnull.FromPtr(link.WalletTransactionDate),
+	}
 	_, err := bobgen.FinancekitTransactionLinks.Update(
+		setter.UpdateMod(),
 		um.SetCol("updated_at").To(psql.Raw("NOW()")),
-		um.Where(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID.EQ(psql.Arg(financeKitTxnID))),
+		um.Where(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID.EQ(psql.Arg(link.FinanceKitTransactionID))),
 	).Exec(ctx, w.tx)
 	return err
 }

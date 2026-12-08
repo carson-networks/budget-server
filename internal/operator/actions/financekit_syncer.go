@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/gofrs/uuid/v5"
@@ -16,6 +18,8 @@ import (
 )
 
 var ErrFinanceKitCreditLimitOnCashAccount = errors.New("credit limit is not supported on cash accounts")
+
+const pendingSettlementDateWindow = 3 * 24 * time.Hour
 
 // FinanceKitBalanceEntry is one parsed Wallet balance entry (available or booked).
 type FinanceKitBalanceEntry struct {
@@ -32,9 +36,10 @@ type FinanceKitBalanceSnapshot struct {
 
 // financeKitSyncer coordinates idempotent transaction, balance, and sync-state updates for one FinanceKit link.
 type financeKitSyncer struct {
-	writer        *storage.Writer
-	link          *fkstore.AccountLink
-	existingLinks map[uuid.UUID]*fkstore.TransactionLink
+	writer           *storage.Writer
+	link             *fkstore.AccountLink
+	existingLinks    map[uuid.UUID]*fkstore.TransactionLink
+	unclaimedPending []*fkstore.UnclaimedPendingLink
 
 	inserted  int32
 	updated   int32
@@ -128,19 +133,91 @@ func (s *financeKitSyncer) loadExistingLinks(
 		return fmt.Errorf("finding existing transaction links: %w", err)
 	}
 	s.existingLinks = existingLinks
+
+	if s.link.SyncCutoffDate != nil && len(txns) > 0 {
+		pendingLinks, err := s.writer.FinanceKit.ListUnclaimedPendingTransactionLinks(
+			ctx,
+			s.link.AccountID,
+			s.link.FinanceKitAccountID,
+		)
+		if err != nil {
+			return fmt.Errorf("listing unclaimed pending transaction links: %w", err)
+		}
+		s.unclaimedPending = pendingLinks
+	}
 	return nil
 }
 
 func (s *financeKitSyncer) applyTransactions(ctx context.Context, txns []FinanceKitTransactionInput) error {
-	for _, item := range txns {
-		if err := s.applyTransaction(ctx, item); err != nil {
+	if s.link.SyncCutoffDate == nil {
+		for _, item := range txns {
+			if err := s.applyTransactionNoCutoff(ctx, item); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	// Process earlier purchases first so older synced charges claim their matching rows before newer same-day charges.
+	ordered := slices.Clone(txns)
+	slices.SortStableFunc(ordered, func(a, b FinanceKitTransactionInput) int {
+		return a.TransactionDate.Compare(b.TransactionDate)
+	})
+
+	deferred := make([]FinanceKitTransactionInput, 0)
+	for _, item := range ordered {
+		existingLink, exists := s.existingLinks[item.FinanceKitTransactionID]
+		if item.Rejected {
+			if exists {
+				if err := s.removeLinkedTransaction(ctx, existingLink, item.FinanceKitTransactionID); err != nil {
+					return err
+				}
+				continue
+			}
+			if len(s.unclaimedPending) > 0 {
+				deferred = append(deferred, item)
+			}
+			continue
+		}
+
+		amount, txName := normalizeTransactionFields(item)
+		if exists {
+			if existingLink.AccountID != s.link.AccountID {
+				return fmt.Errorf("transaction %s belongs to another account", item.FinanceKitTransactionID)
+			}
+			if err := s.applyTransactionUpdate(ctx, existingLink.TransactionID, item, amount, txName); err != nil {
+				return err
+			}
+			continue
+		}
+
+		if !item.Pending && item.TransactionDate.Before(*s.link.SyncCutoffDate) {
+			if len(s.unclaimedPending) > 0 {
+				deferred = append(deferred, item)
+			} else {
+				s.unchanged++
+			}
+			continue
+		}
+
+		rekeyed, err := s.tryExactOverlapRekey(ctx, item, amount, txName)
+		if err != nil {
+			return err
+		}
+		if !rekeyed {
+			deferred = append(deferred, item)
+		}
+	}
+
+	for _, item := range deferred {
+		if err := s.applyDeferredCutoffTransaction(ctx, item); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *financeKitSyncer) applyTransaction(ctx context.Context, item FinanceKitTransactionInput) error {
+func (s *financeKitSyncer) applyTransactionNoCutoff(ctx context.Context, item FinanceKitTransactionInput) error {
 	existingLink, exists := s.existingLinks[item.FinanceKitTransactionID]
 	if item.Rejected {
 		if !exists {
@@ -150,32 +227,38 @@ func (s *financeKitSyncer) applyTransaction(ctx context.Context, item FinanceKit
 	}
 
 	amount, txName := normalizeTransactionFields(item)
-
 	if exists {
 		if existingLink.AccountID != s.link.AccountID {
 			return fmt.Errorf("transaction %s belongs to another account", item.FinanceKitTransactionID)
 		}
 		return s.applyTransactionUpdate(ctx, existingLink.TransactionID, item, amount, txName)
 	}
-
-	if s.link.SyncCutoffDate != nil {
-		if !item.Pending && item.TransactionDate.Before(*s.link.SyncCutoffDate) {
-			s.unchanged++
-			return nil
-		}
-		rekeyed, err := s.tryOverlapRekey(ctx, item, amount, txName)
-		if err != nil {
-			return err
-		}
-		if rekeyed {
-			return nil
-		}
-	}
-
 	return s.insertNew(ctx, item, amount, txName)
 }
 
-func (s *financeKitSyncer) tryOverlapRekey(
+func (s *financeKitSyncer) applyDeferredCutoffTransaction(ctx context.Context, item FinanceKitTransactionInput) error {
+	amount, txName := normalizeTransactionFields(item)
+	pendingMatch := s.claimMatchingPendingLink(item, amount, txName)
+
+	if item.Rejected {
+		if pendingMatch == nil {
+			return nil
+		}
+		return s.removeLinkedTransaction(ctx, &pendingMatch.TransactionLink, pendingMatch.FinanceKitTransactionID)
+	}
+
+	if pendingMatch != nil {
+		return s.rekeyTransactionLink(ctx, &pendingMatch.TransactionLink, item, amount, txName)
+	}
+
+	if !item.Pending && item.TransactionDate.Before(*s.link.SyncCutoffDate) {
+		s.unchanged++
+		return nil
+	}
+	return s.insertNew(ctx, item, amount, txName)
+}
+
+func (s *financeKitSyncer) tryExactOverlapRekey(
 	ctx context.Context,
 	item FinanceKitTransactionInput,
 	amount decimal.Decimal,
@@ -196,30 +279,185 @@ func (s *financeKitSyncer) tryOverlapRekey(
 		return false, nil
 	}
 
-	if err := s.writer.FinanceKit.RekeyTransactionLink(
-		ctx,
-		rekeyTarget.FinanceKitTransactionID,
-		item.FinanceKitTransactionID,
-		s.link.FinanceKitAccountID,
-		item.MerchantCategoryCode,
-	); err != nil {
-		return false, fmt.Errorf("rekeying transaction link: %w", err)
+	s.dropUnclaimedPending(rekeyTarget.FinanceKitTransactionID)
+	if err := s.rekeyTransactionLink(ctx, rekeyTarget, item, amount, txName); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *financeKitSyncer) rekeyTransactionLink(
+	ctx context.Context,
+	rekeyTarget *fkstore.TransactionLink,
+	item FinanceKitTransactionInput,
+	amount decimal.Decimal,
+	txName string,
+) error {
+	newLink := s.buildTransactionLink(rekeyTarget.TransactionID, item, amount, txName)
+	if err := s.writer.FinanceKit.RekeyTransactionLink(ctx, rekeyTarget.FinanceKitTransactionID, newLink); err != nil {
+		return fmt.Errorf("rekeying transaction link: %w", err)
 	}
 
-	if err := s.applyTransactionUpdate(ctx, rekeyTarget.TransactionID, item, amount, txName); err != nil {
-		return false, err
+	if err := s.applyRekeyedTransactionUpdate(ctx, rekeyTarget, item, amount, txName); err != nil {
+		return err
 	}
 
 	delete(s.existingLinks, rekeyTarget.FinanceKitTransactionID)
-	fkAccID := s.link.FinanceKitAccountID
-	s.existingLinks[item.FinanceKitTransactionID] = &fkstore.TransactionLink{
-		FinanceKitTransactionID: item.FinanceKitTransactionID,
-		TransactionID:           rekeyTarget.TransactionID,
-		AccountID:               s.link.AccountID,
-		FinanceKitAccountID:     &fkAccID,
-		MerchantCategoryCode:    item.MerchantCategoryCode,
+	s.existingLinks[item.FinanceKitTransactionID] = newLink
+	return nil
+}
+
+func (s *financeKitSyncer) applyRekeyedTransactionUpdate(
+	ctx context.Context,
+	rekeyTarget *fkstore.TransactionLink,
+	item FinanceKitTransactionInput,
+	amount decimal.Decimal,
+	txName string,
+) error {
+	old, err := s.writer.Transaction.FindByID(ctx, rekeyTarget.TransactionID)
+	if err != nil {
+		return fmt.Errorf("finding transaction for update: %w", err)
 	}
-	return true, nil
+	if old == nil {
+		return fmt.Errorf("transaction %s not found", rekeyTarget.TransactionID)
+	}
+
+	// Preserve manual web UI edits when the underlying Wallet facts and pending state did not change across devices.
+	if rekeyTarget.WalletAmount != nil &&
+		rekeyTarget.WalletTransactionName != nil &&
+		rekeyTarget.WalletTransactionDate != nil &&
+		rekeyTarget.WalletAmount.Equal(amount) &&
+		*rekeyTarget.WalletTransactionName == txName &&
+		rekeyTarget.WalletTransactionDate.Equal(item.TransactionDate) &&
+		old.Pending == item.Pending {
+		s.unchanged++
+		return nil
+	}
+
+	if old.Amount.Equal(amount) &&
+		old.TransactionName == txName &&
+		stringPtrEqual(old.MerchantName, item.MerchantName) &&
+		old.TransactionDate.Equal(item.TransactionDate) &&
+		old.Pending == item.Pending {
+		s.unchanged++
+		return nil
+	}
+
+	if err := s.writer.Transaction.Update(ctx, rekeyTarget.TransactionID, &transaction.TransactionUpdate{
+		Amount:          amount,
+		TransactionName: txName,
+		MerchantName:    item.MerchantName,
+		TransactionDate: item.TransactionDate,
+		Pending:         item.Pending,
+	}); err != nil {
+		return fmt.Errorf("updating transaction: %w", err)
+	}
+	s.updated++
+	return nil
+}
+
+func (s *financeKitSyncer) dropUnclaimedPending(fkTxnID uuid.UUID) {
+	s.unclaimedPending = slices.DeleteFunc(s.unclaimedPending, func(p *fkstore.UnclaimedPendingLink) bool {
+		return p.FinanceKitTransactionID == fkTxnID
+	})
+}
+
+func (s *financeKitSyncer) claimMatchingPendingLink(
+	item FinanceKitTransactionInput,
+	amount decimal.Decimal,
+	txName string,
+) *fkstore.UnclaimedPendingLink {
+	bestIdx := -1
+	bestExactMerchant := false
+	var bestTimeDiff time.Duration
+	var bestAmountDiff decimal.Decimal
+
+	for i, candidate := range s.unclaimedPending {
+		if candidate.Amount.IsNegative() != amount.IsNegative() {
+			continue
+		}
+		timeDiff := absDuration(item.TransactionDate.Sub(candidate.TransactionDate))
+		if timeDiff > pendingSettlementDateWindow {
+			continue
+		}
+
+		exactMerchant, matched := pendingMerchantAndAmountMatch(candidate, item, amount, txName)
+		if !matched {
+			continue
+		}
+		amountDiff := candidate.Amount.Sub(amount).Abs()
+
+		if bestIdx == -1 ||
+			(exactMerchant && !bestExactMerchant) ||
+			(exactMerchant == bestExactMerchant && timeDiff < bestTimeDiff) ||
+			(exactMerchant == bestExactMerchant && timeDiff == bestTimeDiff && amountDiff.LessThan(bestAmountDiff)) {
+			bestIdx = i
+			bestExactMerchant = exactMerchant
+			bestTimeDiff = timeDiff
+			bestAmountDiff = amountDiff
+		}
+	}
+
+	if bestIdx == -1 {
+		return nil
+	}
+	chosen := s.unclaimedPending[bestIdx]
+	s.unclaimedPending = slices.Delete(s.unclaimedPending, bestIdx, bestIdx+1)
+	return chosen
+}
+
+func pendingMerchantAndAmountMatch(
+	candidate *fkstore.UnclaimedPendingLink,
+	item FinanceKitTransactionInput,
+	amount decimal.Decimal,
+	txName string,
+) (exactMerchant bool, matched bool) {
+	candDesc := ""
+	if candidate.WalletDescription != nil {
+		candDesc = strings.TrimSpace(*candidate.WalletDescription)
+	}
+	itemDesc := strings.TrimSpace(item.Description)
+	candName := strings.TrimSpace(candidate.TransactionName)
+	normName := strings.TrimSpace(txName)
+
+	if (candDesc != "" && itemDesc != "" && strings.EqualFold(candDesc, itemDesc)) ||
+		(candName != "" && normName != "" && strings.EqualFold(candName, normName)) {
+		return true, true
+	}
+
+	nameRelated := namesContainEachOther(candName, normName) ||
+		namesContainEachOther(candDesc, normName) ||
+		namesContainEachOther(candName, itemDesc)
+	if !nameRelated {
+		return false, false
+	}
+
+	if candidate.Amount.Equal(amount) {
+		return false, true
+	}
+	candAbs := candidate.Amount.Abs()
+	if candAbs.IsZero() {
+		return false, false
+	}
+	// Allow reasonable authorization-to-settlement tip/hold adjustment when raw description and enriched merchant align.
+	diffRatio := candidate.Amount.Sub(amount).Abs().Div(candAbs)
+	return false, diffRatio.LessThanOrEqual(decimal.RequireFromString("0.50"))
+}
+
+func namesContainEachOther(a, b string) bool {
+	la := strings.ToLower(strings.TrimSpace(a))
+	lb := strings.ToLower(strings.TrimSpace(b))
+	if len(la) < 3 || len(lb) < 3 {
+		return false
+	}
+	return strings.Contains(la, lb) || strings.Contains(lb, la)
+}
+
+func absDuration(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
 }
 
 func (s *financeKitSyncer) applyTransactionUpdate(
@@ -229,10 +467,11 @@ func (s *financeKitSyncer) applyTransactionUpdate(
 	amount decimal.Decimal,
 	txName string,
 ) error {
+	linkMeta := s.buildTransactionLink(transactionID, item, amount, txName)
 	updated, err := s.updateTransactionIfChanged(
 		ctx,
 		transactionID,
-		item.FinanceKitTransactionID,
+		linkMeta,
 		amount,
 		txName,
 		item.MerchantName,
@@ -253,7 +492,7 @@ func (s *financeKitSyncer) applyTransactionUpdate(
 func (s *financeKitSyncer) updateTransactionIfChanged(
 	ctx context.Context,
 	transactionID uuid.UUID,
-	fkTxnID uuid.UUID,
+	linkMeta *fkstore.TransactionLink,
 	amount decimal.Decimal,
 	name string,
 	merchantName *string,
@@ -286,11 +525,43 @@ func (s *financeKitSyncer) updateTransactionIfChanged(
 		return false, fmt.Errorf("updating transaction: %w", err)
 	}
 
-	if err := s.writer.FinanceKit.TouchTransactionLink(ctx, fkTxnID); err != nil {
-		return false, fmt.Errorf("touching transaction link: %w", err)
+	if err := s.writer.FinanceKit.UpdateTransactionLink(ctx, linkMeta); err != nil {
+		return false, fmt.Errorf("updating transaction link: %w", err)
 	}
 
 	return true, nil
+}
+
+func (s *financeKitSyncer) buildTransactionLink(
+	txID uuid.UUID,
+	item FinanceKitTransactionInput,
+	amount decimal.Decimal,
+	txName string,
+) *fkstore.TransactionLink {
+	var fkAccID *uuid.UUID
+	if s.link != nil && s.link.FinanceKitAccountID != uuid.Nil {
+		id := s.link.FinanceKitAccountID
+		fkAccID = &id
+	}
+	var accountID uuid.UUID
+	if s.link != nil {
+		accountID = s.link.AccountID
+	}
+	desc := item.Description
+	txDate := item.TransactionDate
+	amt := amount
+	name := txName
+	return &fkstore.TransactionLink{
+		FinanceKitTransactionID: item.FinanceKitTransactionID,
+		TransactionID:           txID,
+		AccountID:               accountID,
+		FinanceKitAccountID:     fkAccID,
+		MerchantCategoryCode:    item.MerchantCategoryCode,
+		WalletAmount:            &amt,
+		WalletTransactionName:   &name,
+		WalletDescription:       &desc,
+		WalletTransactionDate:   &txDate,
+	}
 }
 
 func (s *financeKitSyncer) insertNew(
@@ -313,14 +584,7 @@ func (s *financeKitSyncer) insertNew(
 		return fmt.Errorf("inserting transaction: %w", err)
 	}
 
-	fkAccID := s.link.FinanceKitAccountID
-	newLink := &fkstore.TransactionLink{
-		FinanceKitTransactionID: item.FinanceKitTransactionID,
-		TransactionID:           txID,
-		AccountID:               s.link.AccountID,
-		FinanceKitAccountID:     &fkAccID,
-		MerchantCategoryCode:    item.MerchantCategoryCode,
-	}
+	newLink := s.buildTransactionLink(txID, item, amount, txName)
 	if err := s.writer.FinanceKit.CreateTransactionLink(ctx, newLink); err != nil {
 		return fmt.Errorf("creating transaction link: %w", err)
 	}
@@ -384,7 +648,7 @@ func (s *financeKitSyncer) reconcileOrphans(ctx context.Context, presentIDs []uu
 			if _, present := presentSet[txLink.FinanceKitTransactionID]; present {
 				continue
 			}
-			if txLink.TransactionDate.Before(*s.link.SyncCutoffDate) {
+			if !txLink.Pending && txLink.TransactionDate.Before(*s.link.SyncCutoffDate) {
 				continue
 			}
 			if err := s.deleteOrphan(ctx, txLink.TransactionID, txLink.FinanceKitTransactionID); err != nil {

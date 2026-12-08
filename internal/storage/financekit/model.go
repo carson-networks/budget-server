@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/gofrs/uuid/v5"
+	"github.com/shopspring/decimal"
 )
 
 type AccountLink struct {
@@ -25,6 +26,10 @@ type TransactionLink struct {
 	AccountID               uuid.UUID
 	FinanceKitAccountID     *uuid.UUID
 	MerchantCategoryCode    *int32
+	WalletAmount            *decimal.Decimal
+	WalletTransactionName   *string
+	WalletDescription       *string
+	WalletTransactionDate   *time.Time
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
 }
@@ -33,4 +38,12 @@ type TransactionLinkWithDate struct {
 	FinanceKitTransactionID uuid.UUID
 	TransactionID           uuid.UUID
 	TransactionDate         time.Time
+	Pending                 bool
+}
+
+type UnclaimedPendingLink struct {
+	TransactionLink
+	Amount          decimal.Decimal
+	TransactionName string
+	TransactionDate time.Time
 }
