@@ -76,6 +76,7 @@ func bobAccountLinkToModel(row *bobgen.FinancekitAccountLink) *AccountLink {
 		SyncVersion:         row.SyncVersion,
 		NeedsReconcile:      row.NeedsReconcile,
 		SyncCutoffDate:      syncCutoffDate,
+		Inactive:            !row.IsOwner,
 	}
 }
 

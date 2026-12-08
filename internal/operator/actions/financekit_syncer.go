@@ -56,21 +56,51 @@ func lockAndAuthorizeFinanceKitLink(
 	if link == nil {
 		return nil, ErrFinanceKitLinkNotFound
 	}
-	if link.APIKeyID != apiKeyID {
-		ownerKey, err := writer.APIKeys.FindByID(ctx, link.APIKeyID)
-		if err != nil {
-			return nil, err
-		}
-		ownerName := ""
-		if ownerKey != nil {
-			ownerName = ownerKey.Name
-		}
-		return nil, &AccountOwnedByAnotherKeyError{OwnerKeyName: ownerName}
+	if err := authorizeActiveFinanceKitLink(ctx, writer, link, apiKeyID); err != nil {
+		return nil, err
 	}
 	if expectedSyncVersion != nil && *expectedSyncVersion != link.SyncVersion {
 		return nil, ErrFinanceKitSyncVersionConflict
 	}
 	return link, nil
+}
+
+func authorizeActiveFinanceKitLink(
+	ctx context.Context,
+	writer *storage.Writer,
+	link *fkstore.AccountLink,
+	callerKeyID uuid.UUID,
+) error {
+	if !link.Inactive && link.APIKeyID == callerKeyID {
+		return nil
+	}
+
+	ownerKeyID := link.APIKeyID
+	if link.Inactive {
+		accountLinks, err := writer.FinanceKit.ListAccountLinksByAccountID(ctx, link.AccountID)
+		if err != nil {
+			return err
+		}
+		ownerKeyID = uuid.Nil
+		for _, candidate := range accountLinks {
+			if !candidate.Inactive {
+				ownerKeyID = candidate.APIKeyID
+				break
+			}
+		}
+	}
+
+	ownerName := ""
+	if ownerKeyID != uuid.Nil {
+		ownerKey, err := writer.APIKeys.FindByID(ctx, ownerKeyID)
+		if err != nil {
+			return err
+		}
+		if ownerKey != nil && ownerKey.RevokedAt == nil {
+			ownerName = ownerKey.Name
+		}
+	}
+	return &AccountOwnedByAnotherKeyError{OwnerKeyName: ownerName}
 }
 
 func (s *financeKitSyncer) loadExistingLinks(

@@ -242,6 +242,63 @@ func (_c *MockIFinanceKitWriter_CreateTransactionLink_Call) RunAndReturn(run fun
 	return _c
 }
 
+// DeactivateAccountLinks provides a mock function for the type MockIFinanceKitWriter
+func (_mock *MockIFinanceKitWriter) DeactivateAccountLinks(ctx context.Context, accountID uuid.UUID) error {
+	ret := _mock.Called(ctx, accountID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeactivateAccountLinks")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, accountID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockIFinanceKitWriter_DeactivateAccountLinks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeactivateAccountLinks'
+type MockIFinanceKitWriter_DeactivateAccountLinks_Call struct {
+	*mock.Call
+}
+
+// DeactivateAccountLinks is a helper method to define mock.On call
+//   - ctx context.Context
+//   - accountID uuid.UUID
+func (_e *MockIFinanceKitWriter_Expecter) DeactivateAccountLinks(ctx any, accountID any) *MockIFinanceKitWriter_DeactivateAccountLinks_Call {
+	return &MockIFinanceKitWriter_DeactivateAccountLinks_Call{Call: _e.mock.On("DeactivateAccountLinks", ctx, accountID)}
+}
+
+func (_c *MockIFinanceKitWriter_DeactivateAccountLinks_Call) Run(run func(ctx context.Context, accountID uuid.UUID)) *MockIFinanceKitWriter_DeactivateAccountLinks_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_DeactivateAccountLinks_Call) Return(err error) *MockIFinanceKitWriter_DeactivateAccountLinks_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_DeactivateAccountLinks_Call) RunAndReturn(run func(ctx context.Context, accountID uuid.UUID) error) *MockIFinanceKitWriter_DeactivateAccountLinks_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // DeleteAccountLink provides a mock function for the type MockIFinanceKitWriter
 func (_mock *MockIFinanceKitWriter) DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error {
 	ret := _mock.Called(ctx, financeKitAccountID)
@@ -856,37 +913,39 @@ func (_c *MockIFinanceKitWriter_ListTransactionLinksWithDatesByAccountID_Call) R
 	return _c
 }
 
-// ReassignAccountOwner provides a mock function for the type MockIFinanceKitWriter
-func (_mock *MockIFinanceKitWriter) ReassignAccountOwner(ctx context.Context, accountID uuid.UUID, newAPIKeyID uuid.UUID) error {
-	ret := _mock.Called(ctx, accountID, newAPIKeyID)
+// ReactivateAccountLink provides a mock function for the type MockIFinanceKitWriter
+func (_mock *MockIFinanceKitWriter) ReactivateAccountLink(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID, syncCutoffDate *time.Time, needsReconcile bool) error {
+	ret := _mock.Called(ctx, financeKitAccountID, newAPIKeyID, syncCutoffDate, needsReconcile)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ReassignAccountOwner")
+		panic("no return value specified for ReactivateAccountLink")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) error); ok {
-		r0 = returnFunc(ctx, accountID, newAPIKeyID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID, *time.Time, bool) error); ok {
+		r0 = returnFunc(ctx, financeKitAccountID, newAPIKeyID, syncCutoffDate, needsReconcile)
 	} else {
 		r0 = ret.Error(0)
 	}
 	return r0
 }
 
-// MockIFinanceKitWriter_ReassignAccountOwner_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReassignAccountOwner'
-type MockIFinanceKitWriter_ReassignAccountOwner_Call struct {
+// MockIFinanceKitWriter_ReactivateAccountLink_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReactivateAccountLink'
+type MockIFinanceKitWriter_ReactivateAccountLink_Call struct {
 	*mock.Call
 }
 
-// ReassignAccountOwner is a helper method to define mock.On call
+// ReactivateAccountLink is a helper method to define mock.On call
 //   - ctx context.Context
-//   - accountID uuid.UUID
+//   - financeKitAccountID uuid.UUID
 //   - newAPIKeyID uuid.UUID
-func (_e *MockIFinanceKitWriter_Expecter) ReassignAccountOwner(ctx any, accountID any, newAPIKeyID any) *MockIFinanceKitWriter_ReassignAccountOwner_Call {
-	return &MockIFinanceKitWriter_ReassignAccountOwner_Call{Call: _e.mock.On("ReassignAccountOwner", ctx, accountID, newAPIKeyID)}
+//   - syncCutoffDate *time.Time
+//   - needsReconcile bool
+func (_e *MockIFinanceKitWriter_Expecter) ReactivateAccountLink(ctx any, financeKitAccountID any, newAPIKeyID any, syncCutoffDate any, needsReconcile any) *MockIFinanceKitWriter_ReactivateAccountLink_Call {
+	return &MockIFinanceKitWriter_ReactivateAccountLink_Call{Call: _e.mock.On("ReactivateAccountLink", ctx, financeKitAccountID, newAPIKeyID, syncCutoffDate, needsReconcile)}
 }
 
-func (_c *MockIFinanceKitWriter_ReassignAccountOwner_Call) Run(run func(ctx context.Context, accountID uuid.UUID, newAPIKeyID uuid.UUID)) *MockIFinanceKitWriter_ReassignAccountOwner_Call {
+func (_c *MockIFinanceKitWriter_ReactivateAccountLink_Call) Run(run func(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID, syncCutoffDate *time.Time, needsReconcile bool)) *MockIFinanceKitWriter_ReactivateAccountLink_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -900,21 +959,31 @@ func (_c *MockIFinanceKitWriter_ReassignAccountOwner_Call) Run(run func(ctx cont
 		if args[2] != nil {
 			arg2 = args[2].(uuid.UUID)
 		}
+		var arg3 *time.Time
+		if args[3] != nil {
+			arg3 = args[3].(*time.Time)
+		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
+			arg4,
 		)
 	})
 	return _c
 }
 
-func (_c *MockIFinanceKitWriter_ReassignAccountOwner_Call) Return(err error) *MockIFinanceKitWriter_ReassignAccountOwner_Call {
+func (_c *MockIFinanceKitWriter_ReactivateAccountLink_Call) Return(err error) *MockIFinanceKitWriter_ReactivateAccountLink_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockIFinanceKitWriter_ReassignAccountOwner_Call) RunAndReturn(run func(ctx context.Context, accountID uuid.UUID, newAPIKeyID uuid.UUID) error) *MockIFinanceKitWriter_ReassignAccountOwner_Call {
+func (_c *MockIFinanceKitWriter_ReactivateAccountLink_Call) RunAndReturn(run func(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID, syncCutoffDate *time.Time, needsReconcile bool) error) *MockIFinanceKitWriter_ReactivateAccountLink_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1113,6 +1182,69 @@ func (_c *MockIFinanceKitWriter_TouchTransactionLink_Call) Return(err error) *Mo
 }
 
 func (_c *MockIFinanceKitWriter_TouchTransactionLink_Call) RunAndReturn(run func(ctx context.Context, financeKitTxnID uuid.UUID) error) *MockIFinanceKitWriter_TouchTransactionLink_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateAccountLinkOwner provides a mock function for the type MockIFinanceKitWriter
+func (_mock *MockIFinanceKitWriter) UpdateAccountLinkOwner(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID) error {
+	ret := _mock.Called(ctx, financeKitAccountID, newAPIKeyID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateAccountLinkOwner")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, financeKitAccountID, newAPIKeyID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockIFinanceKitWriter_UpdateAccountLinkOwner_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateAccountLinkOwner'
+type MockIFinanceKitWriter_UpdateAccountLinkOwner_Call struct {
+	*mock.Call
+}
+
+// UpdateAccountLinkOwner is a helper method to define mock.On call
+//   - ctx context.Context
+//   - financeKitAccountID uuid.UUID
+//   - newAPIKeyID uuid.UUID
+func (_e *MockIFinanceKitWriter_Expecter) UpdateAccountLinkOwner(ctx any, financeKitAccountID any, newAPIKeyID any) *MockIFinanceKitWriter_UpdateAccountLinkOwner_Call {
+	return &MockIFinanceKitWriter_UpdateAccountLinkOwner_Call{Call: _e.mock.On("UpdateAccountLinkOwner", ctx, financeKitAccountID, newAPIKeyID)}
+}
+
+func (_c *MockIFinanceKitWriter_UpdateAccountLinkOwner_Call) Run(run func(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID)) *MockIFinanceKitWriter_UpdateAccountLinkOwner_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_UpdateAccountLinkOwner_Call) Return(err error) *MockIFinanceKitWriter_UpdateAccountLinkOwner_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockIFinanceKitWriter_UpdateAccountLinkOwner_Call) RunAndReturn(run func(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID) error) *MockIFinanceKitWriter_UpdateAccountLinkOwner_Call {
 	_c.Call.Return(run)
 	return _c
 }

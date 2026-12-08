@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/gofrs/uuid/v5"
@@ -22,12 +23,17 @@ var (
 	ErrFinanceKitLinkNotFound         = errors.New("FinanceKit account link not found")
 )
 
+const takeOverCutoffWindow = 14 * 24 * time.Hour
+
 // AccountOwnedByAnotherKeyError is returned when another active API key owns the target account and take_over is false.
 type AccountOwnedByAnotherKeyError struct {
 	OwnerKeyName string
 }
 
 func (e *AccountOwnedByAnotherKeyError) Error() string {
+	if e.OwnerKeyName == "" {
+		return "account is synced by another device"
+	}
 	return fmt.Sprintf("account is synced by %s", e.OwnerKeyName)
 }
 
@@ -63,6 +69,14 @@ func (a *FinanceKitLinkAccount) linkNew(ctx context.Context, writer *storage.Wri
 		return err
 	}
 	if existingLink != nil {
+		if existingLink.Inactive {
+			acc, syncRow, err := lockFinanceKitTargetAccount(ctx, writer, existingLink.AccountID)
+			if err != nil {
+				return err
+			}
+			_ = acc
+			return a.reactivateExistingLink(ctx, writer, existingLink.AccountID, syncRow)
+		}
 		if existingLink.APIKeyID == a.APIKeyID {
 			a.AccountID = existingLink.AccountID
 			return nil
@@ -70,7 +84,7 @@ func (a *FinanceKitLinkAccount) linkNew(ctx context.Context, writer *storage.Wri
 		if err := a.ensureCanClaim(ctx, writer, existingLink.APIKeyID); err != nil {
 			return err
 		}
-		if err := writer.FinanceKit.ReassignAccountOwner(ctx, existingLink.AccountID, a.APIKeyID); err != nil {
+		if err := writer.FinanceKit.UpdateAccountLinkOwner(ctx, existingLink.FinanceKitAccountID, a.APIKeyID); err != nil {
 			return err
 		}
 		a.AccountID = existingLink.AccountID
@@ -97,23 +111,9 @@ func (a *FinanceKitLinkAccount) linkNew(ctx context.Context, writer *storage.Wri
 }
 
 func (a *FinanceKitLinkAccount) linkExisting(ctx context.Context, writer *storage.Writer) error {
-	acc, err := writer.Account.FindByIDForUpdate(ctx, a.ExistingAccountID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrAccountNotFound
-		}
-		return err
-	}
-	if acc == nil {
-		return ErrAccountNotFound
-	}
-
-	syncRow, err := writer.Sync.FindByAccountID(ctx, a.ExistingAccountID)
+	acc, syncRow, err := lockFinanceKitTargetAccount(ctx, writer, a.ExistingAccountID)
 	if err != nil {
 		return err
-	}
-	if syncRow == nil || syncRow.SyncType != syncstore.SyncType_FinanceKit {
-		return ErrNotFinanceKitAccount
 	}
 
 	existingLink, err := writer.FinanceKit.FindAccountLink(ctx, a.FinanceKitAccountID)
@@ -124,6 +124,9 @@ func (a *FinanceKitLinkAccount) linkExisting(ctx context.Context, writer *storag
 		if existingLink.AccountID != a.ExistingAccountID {
 			return ErrFinanceKitAccountAlreadyLinked
 		}
+		if existingLink.Inactive {
+			return a.reactivateExistingLink(ctx, writer, a.ExistingAccountID, syncRow)
+		}
 		if existingLink.APIKeyID == a.APIKeyID {
 			a.AccountID = existingLink.AccountID
 			return nil
@@ -131,7 +134,7 @@ func (a *FinanceKitLinkAccount) linkExisting(ctx context.Context, writer *storag
 		if err := a.ensureCanClaim(ctx, writer, existingLink.APIKeyID); err != nil {
 			return err
 		}
-		if err := writer.FinanceKit.ReassignAccountOwner(ctx, a.ExistingAccountID, a.APIKeyID); err != nil {
+		if err := writer.FinanceKit.UpdateAccountLinkOwner(ctx, existingLink.FinanceKitAccountID, a.APIKeyID); err != nil {
 			return err
 		}
 		a.AccountID = a.ExistingAccountID
@@ -142,38 +145,108 @@ func (a *FinanceKitLinkAccount) linkExisting(ctx context.Context, writer *storag
 	if err != nil {
 		return err
 	}
-	institutionName := ""
-	if len(accountLinks) > 0 {
-		institutionName = accountLinks[0].InstitutionName
+	hasActiveOwner, err := a.authorizeAndCheckActiveLinks(ctx, writer, accountLinks)
+	if err != nil {
+		return err
 	}
-	for _, link := range accountLinks {
-		if link.APIKeyID != a.APIKeyID {
-			if err := a.ensureCanClaim(ctx, writer, link.APIKeyID); err != nil {
-				return err
-			}
-		}
-	}
-	if len(accountLinks) > 0 {
-		if err := writer.FinanceKit.ReassignAccountOwner(ctx, a.ExistingAccountID, a.APIKeyID); err != nil {
+	if hasActiveOwner {
+		if err := writer.FinanceKit.DeactivateAccountLinks(ctx, a.ExistingAccountID); err != nil {
 			return err
 		}
 	}
-	var syncCutoffDate *time.Time
-	if syncRow.LastSyncedAt != nil {
-		cutoff := syncRow.LastSyncedAt.Add(-14 * 24 * time.Hour)
-		syncCutoffDate = &cutoff
-	}
+
+	syncCutoffDate := computeSyncCutoffDate(syncRow)
 	if err := writer.FinanceKit.CreateAccountLink(ctx, &fkstore.AccountLink{
 		FinanceKitAccountID: a.FinanceKitAccountID,
 		AccountID:           a.ExistingAccountID,
 		APIKeyID:            a.APIKeyID,
-		InstitutionName:     institutionName,
+		InstitutionName:     resolveInstitutionName(accountLinks, acc.SubType),
 		SyncCutoffDate:      syncCutoffDate,
 	}); err != nil {
 		return err
 	}
 	a.AccountID = a.ExistingAccountID
 	return nil
+}
+
+func (a *FinanceKitLinkAccount) reactivateExistingLink(
+	ctx context.Context,
+	writer *storage.Writer,
+	accountID uuid.UUID,
+	syncRow *syncstore.Sync,
+) error {
+	accountLinks, err := writer.FinanceKit.ListAccountLinksByAccountID(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	hasActiveOwner, err := a.authorizeAndCheckActiveLinks(ctx, writer, accountLinks)
+	if err != nil {
+		return err
+	}
+	if hasActiveOwner {
+		if err := writer.FinanceKit.DeactivateAccountLinks(ctx, accountID); err != nil {
+			return err
+		}
+	}
+
+	syncCutoffDate := computeSyncCutoffDate(syncRow)
+	if err := writer.FinanceKit.ReactivateAccountLink(
+		ctx,
+		a.FinanceKitAccountID,
+		a.APIKeyID,
+		syncCutoffDate,
+		true,
+	); err != nil {
+		return err
+	}
+	a.AccountID = accountID
+	return nil
+}
+
+func lockFinanceKitTargetAccount(
+	ctx context.Context,
+	writer *storage.Writer,
+	accountID uuid.UUID,
+) (*account.Account, *syncstore.Sync, error) {
+	acc, err := writer.Account.FindByIDForUpdate(ctx, accountID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil, ErrAccountNotFound
+		}
+		return nil, nil, err
+	}
+	if acc == nil {
+		return nil, nil, ErrAccountNotFound
+	}
+
+	syncRow, err := writer.Sync.FindByAccountID(ctx, accountID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if syncRow == nil || syncRow.SyncType != syncstore.SyncType_FinanceKit {
+		return nil, nil, ErrNotFinanceKitAccount
+	}
+	return acc, syncRow, nil
+}
+
+func (a *FinanceKitLinkAccount) authorizeAndCheckActiveLinks(
+	ctx context.Context,
+	writer *storage.Writer,
+	accountLinks []*fkstore.AccountLink,
+) (bool, error) {
+	hasActiveOwner := false
+	for _, link := range accountLinks {
+		if link.Inactive {
+			continue
+		}
+		hasActiveOwner = true
+		if link.APIKeyID != a.APIKeyID {
+			if err := a.ensureCanClaim(ctx, writer, link.APIKeyID); err != nil {
+				return false, err
+			}
+		}
+	}
+	return hasActiveOwner, nil
 }
 
 func (a *FinanceKitLinkAccount) ensureCanClaim(ctx context.Context, writer *storage.Writer, ownerKeyID uuid.UUID) error {
@@ -185,4 +258,29 @@ func (a *FinanceKitLinkAccount) ensureCanClaim(ctx context.Context, writer *stor
 		return &AccountOwnedByAnotherKeyError{OwnerKeyName: ownerKey.Name}
 	}
 	return nil
+}
+
+func computeSyncCutoffDate(syncRow *syncstore.Sync) *time.Time {
+	if syncRow == nil || syncRow.LastSyncedAt == nil {
+		return nil
+	}
+	cutoff := syncRow.LastSyncedAt.Add(-takeOverCutoffWindow)
+	return &cutoff
+}
+
+func resolveInstitutionName(accountLinks []*fkstore.AccountLink, subType string) string {
+	for _, link := range accountLinks {
+		if !link.Inactive && link.InstitutionName != "" {
+			return link.InstitutionName
+		}
+	}
+	for _, link := range accountLinks {
+		if link.InstitutionName != "" {
+			return link.InstitutionName
+		}
+	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(subType)), "apple_") {
+		return "Apple"
+	}
+	return ""
 }

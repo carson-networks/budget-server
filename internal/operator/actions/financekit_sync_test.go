@@ -62,6 +62,42 @@ func TestFinanceKitSync_OwnedByAnotherKey(t *testing.T) {
 	assert.Equal(t, "Other Phone", ownedErr.OwnerKeyName)
 }
 
+func TestFinanceKitSync_InactiveDeviceLinkSameKeyRejected(t *testing.T) {
+	w := storage.NewWriterForTest()
+	oldDeviceFKID := uuid.Must(uuid.NewV4())
+	newDeviceFKID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	sharedKeyID := uuid.Must(uuid.NewV4())
+
+	fkMock := w.FinanceKit.(*storage.MockIFinanceKitWriter)
+	fkMock.EXPECT().
+		FindAccountLinkForUpdate(mock.Anything, oldDeviceFKID).
+		Return(&fkstore.AccountLink{
+			FinanceKitAccountID: oldDeviceFKID,
+			AccountID:           accountID,
+			APIKeyID:            sharedKeyID,
+			Inactive:            true,
+		}, nil)
+	fkMock.EXPECT().
+		ListAccountLinksByAccountID(mock.Anything, accountID).
+		Return([]*fkstore.AccountLink{
+			{FinanceKitAccountID: oldDeviceFKID, AccountID: accountID, APIKeyID: sharedKeyID, Inactive: true},
+			{FinanceKitAccountID: newDeviceFKID, AccountID: accountID, APIKeyID: sharedKeyID, Inactive: false},
+		}, nil)
+	w.APIKeys.(*storage.MockIAPIKeyWriter).EXPECT().
+		FindByID(mock.Anything, sharedKeyID).
+		Return(&apikeystore.APIKey{ID: sharedKeyID, Name: "Restored iPhone"}, nil)
+
+	action := &FinanceKitSync{
+		FinanceKitAccountID: oldDeviceFKID,
+		APIKeyID:            sharedKeyID,
+	}
+	err := action.Perform(context.Background(), w)
+	var ownedErr *AccountOwnedByAnotherKeyError
+	require.ErrorAs(t, err, &ownedErr)
+	assert.Equal(t, "Restored iPhone", ownedErr.OwnerKeyName)
+}
+
 func TestFinanceKitSync_StaleSyncVersion(t *testing.T) {
 	w := storage.NewWriterForTest()
 	fkAccountID := uuid.Must(uuid.NewV4())

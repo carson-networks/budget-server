@@ -64,7 +64,9 @@ type IFinanceKitWriter interface {
 	FindAccountLinkForUpdate(ctx context.Context, financeKitAccountID uuid.UUID) (*fkstore.AccountLink, error)
 	ListAccountLinksByAccountID(ctx context.Context, accountID uuid.UUID) ([]*fkstore.AccountLink, error)
 	CreateAccountLink(ctx context.Context, link *fkstore.AccountLink) error
-	ReassignAccountOwner(ctx context.Context, accountID uuid.UUID, newAPIKeyID uuid.UUID) error
+	DeactivateAccountLinks(ctx context.Context, accountID uuid.UUID) error
+	UpdateAccountLinkOwner(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID) error
+	ReactivateAccountLink(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID, syncCutoffDate *time.Time, needsReconcile bool) error
 	ResetAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID) (int64, error)
 	AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error)
 	DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error

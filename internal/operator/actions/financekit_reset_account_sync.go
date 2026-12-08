@@ -25,16 +25,8 @@ func (a *FinanceKitResetAccountSync) Perform(ctx context.Context, writer *storag
 	if link == nil {
 		return ErrFinanceKitLinkNotFound
 	}
-	if link.APIKeyID != a.APIKeyID {
-		ownerKey, err := writer.APIKeys.FindByID(ctx, link.APIKeyID)
-		if err != nil {
-			return err
-		}
-		ownerName := ""
-		if ownerKey != nil {
-			ownerName = ownerKey.Name
-		}
-		return &AccountOwnedByAnotherKeyError{OwnerKeyName: ownerName}
+	if err := authorizeActiveFinanceKitLink(ctx, writer, link, a.APIKeyID); err != nil {
+		return err
 	}
 	syncVersion, err := writer.FinanceKit.ResetAccountSyncState(ctx, a.FinanceKitAccountID)
 	if err != nil {

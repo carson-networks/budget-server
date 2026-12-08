@@ -90,19 +90,22 @@ func buildListAccountsResponse(
 		ownedByCaller := false
 		for i, link := range accLinks {
 			fkIDs[i] = link.FinanceKitAccountID.String()
+			if link.Inactive {
+				continue
+			}
 			ownerKey, hasKey := keyByID[link.APIKeyID]
 			keyActive := hasKey && ownerKey.RevokedAt == nil
-			if ownerKeyName == "" && keyActive {
+			if keyActive {
 				ownerKeyName = ownerKey.Name
 				ownedByCaller = ownerKey.ID == callerKeyID
-			}
-			if link.APIKeyID == callerKeyID && keyActive {
-				syncStates = append(syncStates, &financekit.AccountSyncState{
-					FinancekitAccountId: link.FinanceKitAccountID.String(),
-					TransactionToken:    link.TransactionToken,
-					SyncVersion:         link.SyncVersion,
-					NeedsReconcile:      link.NeedsReconcile,
-				})
+				if ownedByCaller {
+					syncStates = append(syncStates, &financekit.AccountSyncState{
+						FinancekitAccountId: link.FinanceKitAccountID.String(),
+						TransactionToken:    link.TransactionToken,
+						SyncVersion:         link.SyncVersion,
+						NeedsReconcile:      link.NeedsReconcile,
+					})
+				}
 			}
 		}
 
