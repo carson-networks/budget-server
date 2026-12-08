@@ -123,9 +123,7 @@ func (w *Writer) RekeyTransactionLink(
 	setter := bobgen.FinancekitTransactionLinkSetter{
 		FinancekitTransactionID: omit.From(newFinanceKitTxnID),
 		FinancekitAccountID:     omitnull.From(newFinanceKitAccountID),
-	}
-	if mcc != nil {
-		setter.MerchantCategoryCode = omitnull.FromPtr(mcc)
+		MerchantCategoryCode:    omitnull.FromPtr(mcc),
 	}
 	_, err := bobgen.FinancekitTransactionLinks.Update(
 		setter.UpdateMod(),

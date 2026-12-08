@@ -141,6 +141,28 @@ var Transactions = Table[
 			Where:         "",
 			Include:       []string{},
 		},
+		IdxTransactionsAccountIDTransactionDate: index{
+			Type: "btree",
+			Name: "idx_transactions_account_id_transaction_date",
+			Columns: []indexColumn{
+				{
+					Name:         "account_id",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+				{
+					Name:         "transaction_date",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+			},
+			Unique:        false,
+			Comment:       "",
+			NullsFirst:    []bool{false, false},
+			NullsDistinct: false,
+			Where:         "",
+			Include:       []string{},
+		},
 	},
 	PrimaryKey: &constraint{
 		Name:    "transactions_pkey",
@@ -191,13 +213,14 @@ func (c transactionColumns) AsSlice() []column {
 }
 
 type transactionIndexes struct {
-	TransactionsPkey         index
-	IdxTransactionsAccountID index
+	TransactionsPkey                        index
+	IdxTransactionsAccountID                index
+	IdxTransactionsAccountIDTransactionDate index
 }
 
 func (i transactionIndexes) AsSlice() []index {
 	return []index{
-		i.TransactionsPkey, i.IdxTransactionsAccountID,
+		i.TransactionsPkey, i.IdxTransactionsAccountID, i.IdxTransactionsAccountIDTransactionDate,
 	}
 }
 

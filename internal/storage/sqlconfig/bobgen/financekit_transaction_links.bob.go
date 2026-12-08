@@ -13,6 +13,7 @@ import (
 	"github.com/aarondl/opt/omit"
 	"github.com/aarondl/opt/omitnull"
 	"github.com/gofrs/uuid/v5"
+	"github.com/shopspring/decimal"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/psql"
 	"github.com/stephenafamo/bob/dialect/psql/dialect"
@@ -28,13 +29,17 @@ import (
 
 // FinancekitTransactionLink is an object representing the database table.
 type FinancekitTransactionLink struct {
-	FinancekitTransactionID uuid.UUID           `db:"financekit_transaction_id,pk" `
-	TransactionID           uuid.UUID           `db:"transaction_id" `
-	AccountID               uuid.UUID           `db:"account_id" `
-	MerchantCategoryCode    null.Val[int32]     `db:"merchant_category_code" `
-	CreatedAt               time.Time           `db:"created_at" `
-	UpdatedAt               time.Time           `db:"updated_at" `
-	FinancekitAccountID     null.Val[uuid.UUID] `db:"financekit_account_id" `
+	FinancekitTransactionID uuid.UUID                 `db:"financekit_transaction_id,pk" `
+	TransactionID           uuid.UUID                 `db:"transaction_id" `
+	AccountID               uuid.UUID                 `db:"account_id" `
+	MerchantCategoryCode    null.Val[int32]           `db:"merchant_category_code" `
+	CreatedAt               time.Time                 `db:"created_at" `
+	UpdatedAt               time.Time                 `db:"updated_at" `
+	FinancekitAccountID     null.Val[uuid.UUID]       `db:"financekit_account_id" `
+	WalletAmount            null.Val[decimal.Decimal] `db:"wallet_amount" `
+	WalletTransactionName   null.Val[string]          `db:"wallet_transaction_name" `
+	WalletDescription       null.Val[string]          `db:"wallet_description" `
+	WalletTransactionDate   null.Val[time.Time]       `db:"wallet_transaction_date" `
 
 	R financekitTransactionLinkR `db:"-" `
 }
@@ -51,8 +56,9 @@ type FinancekitTransactionLinksQuery = *psql.ViewQuery[*FinancekitTransactionLin
 
 // financekitTransactionLinkR is where relationships are stored.
 type financekitTransactionLinkR struct {
-	Account     *Account     // financekit_transaction_links.financekit_transaction_links_account_id_fkey
-	Transaction *Transaction // financekit_transaction_links.financekit_transaction_links_transaction_id_fkey
+	Account                                *Account               // financekit_transaction_links.financekit_transaction_links_account_id_fkey
+	FinancekitAccountFinancekitAccountLink *FinancekitAccountLink // financekit_transaction_links.financekit_transaction_links_financekit_account_id_fkey
+	Transaction                            *Transaction           // financekit_transaction_links.financekit_transaction_links_transaction_id_fkey
 	// Loaded reports whether each relationship has been loaded.
 	// A relationship's bool is set by Load*, Preload, ThenLoad, factory builds,
 	// and to-one Attach/Insert operations. To-many Attach/Insert operations leave it unchanged.
@@ -61,13 +67,14 @@ type financekitTransactionLinkR struct {
 
 // financekitTransactionLinkRLoaded tracks which relationships on FinancekitTransactionLink have been loaded.
 type financekitTransactionLinkRLoaded struct {
-	Account     bool // financekit_transaction_links.financekit_transaction_links_account_id_fkey
-	Transaction bool // financekit_transaction_links.financekit_transaction_links_transaction_id_fkey
+	Account                                bool // financekit_transaction_links.financekit_transaction_links_account_id_fkey
+	FinancekitAccountFinancekitAccountLink bool // financekit_transaction_links.financekit_transaction_links_financekit_account_id_fkey
+	Transaction                            bool // financekit_transaction_links.financekit_transaction_links_transaction_id_fkey
 }
 
 func buildFinancekitTransactionLinkColumns(tableName string) financekitTransactionLinkColumns {
 	columnsExpr := expr.NewColumnsExpr(
-		"financekit_transaction_id", "transaction_id", "account_id", "merchant_category_code", "created_at", "updated_at", "financekit_account_id",
+		"financekit_transaction_id", "transaction_id", "account_id", "merchant_category_code", "created_at", "updated_at", "financekit_account_id", "wallet_amount", "wallet_transaction_name", "wallet_description", "wallet_transaction_date",
 	)
 
 	if tableName != "" {
@@ -84,6 +91,10 @@ func buildFinancekitTransactionLinkColumns(tableName string) financekitTransacti
 		CreatedAt:               buildFinancekitTransactionLinkColumn(tableName, "created_at"),
 		UpdatedAt:               buildFinancekitTransactionLinkColumn(tableName, "updated_at"),
 		FinancekitAccountID:     buildFinancekitTransactionLinkColumn(tableName, "financekit_account_id"),
+		WalletAmount:            buildFinancekitTransactionLinkColumn(tableName, "wallet_amount"),
+		WalletTransactionName:   buildFinancekitTransactionLinkColumn(tableName, "wallet_transaction_name"),
+		WalletDescription:       buildFinancekitTransactionLinkColumn(tableName, "wallet_description"),
+		WalletTransactionDate:   buildFinancekitTransactionLinkColumn(tableName, "wallet_transaction_date"),
 	}
 }
 
@@ -97,6 +108,10 @@ type financekitTransactionLinkColumns struct {
 	CreatedAt               financekitTransactionLinkColumn
 	UpdatedAt               financekitTransactionLinkColumn
 	FinancekitAccountID     financekitTransactionLinkColumn
+	WalletAmount            financekitTransactionLinkColumn
+	WalletTransactionName   financekitTransactionLinkColumn
+	WalletDescription       financekitTransactionLinkColumn
+	WalletTransactionDate   financekitTransactionLinkColumn
 }
 
 // Alias returns the current table alias for the columns set.
@@ -142,17 +157,21 @@ func (c financekitTransactionLinkColumn) ShouldOmitParens() bool {
 // All values are optional, and do not have to be set
 // Generated columns are not included
 type FinancekitTransactionLinkSetter struct {
-	FinancekitTransactionID omit.Val[uuid.UUID]     `db:"financekit_transaction_id,pk" `
-	TransactionID           omit.Val[uuid.UUID]     `db:"transaction_id" `
-	AccountID               omit.Val[uuid.UUID]     `db:"account_id" `
-	MerchantCategoryCode    omitnull.Val[int32]     `db:"merchant_category_code" `
-	CreatedAt               omit.Val[time.Time]     `db:"created_at" `
-	UpdatedAt               omit.Val[time.Time]     `db:"updated_at" `
-	FinancekitAccountID     omitnull.Val[uuid.UUID] `db:"financekit_account_id" `
+	FinancekitTransactionID omit.Val[uuid.UUID]           `db:"financekit_transaction_id,pk" `
+	TransactionID           omit.Val[uuid.UUID]           `db:"transaction_id" `
+	AccountID               omit.Val[uuid.UUID]           `db:"account_id" `
+	MerchantCategoryCode    omitnull.Val[int32]           `db:"merchant_category_code" `
+	CreatedAt               omit.Val[time.Time]           `db:"created_at" `
+	UpdatedAt               omit.Val[time.Time]           `db:"updated_at" `
+	FinancekitAccountID     omitnull.Val[uuid.UUID]       `db:"financekit_account_id" `
+	WalletAmount            omitnull.Val[decimal.Decimal] `db:"wallet_amount" `
+	WalletTransactionName   omitnull.Val[string]          `db:"wallet_transaction_name" `
+	WalletDescription       omitnull.Val[string]          `db:"wallet_description" `
+	WalletTransactionDate   omitnull.Val[time.Time]       `db:"wallet_transaction_date" `
 }
 
 func (s FinancekitTransactionLinkSetter) SetColumns() []string {
-	vals := make([]string, 0, 7)
+	vals := make([]string, 0, 11)
 	if s.FinancekitTransactionID.IsValue() {
 		vals = append(vals, "financekit_transaction_id")
 	}
@@ -173,6 +192,18 @@ func (s FinancekitTransactionLinkSetter) SetColumns() []string {
 	}
 	if s.FinancekitAccountID.IsValue() || s.FinancekitAccountID.IsNull() {
 		vals = append(vals, "financekit_account_id")
+	}
+	if s.WalletAmount.IsValue() || s.WalletAmount.IsNull() {
+		vals = append(vals, "wallet_amount")
+	}
+	if s.WalletTransactionName.IsValue() || s.WalletTransactionName.IsNull() {
+		vals = append(vals, "wallet_transaction_name")
+	}
+	if s.WalletDescription.IsValue() || s.WalletDescription.IsNull() {
+		vals = append(vals, "wallet_description")
+	}
+	if s.WalletTransactionDate.IsValue() || s.WalletTransactionDate.IsNull() {
+		vals = append(vals, "wallet_transaction_date")
 	}
 	return vals
 }
@@ -198,6 +229,18 @@ func (s FinancekitTransactionLinkSetter) Overwrite(t *FinancekitTransactionLink)
 	}
 	if s.FinancekitAccountID.IsValue() || s.FinancekitAccountID.IsNull() {
 		t.FinancekitAccountID = s.FinancekitAccountID.MustGetNull()
+	}
+	if s.WalletAmount.IsValue() || s.WalletAmount.IsNull() {
+		t.WalletAmount = s.WalletAmount.MustGetNull()
+	}
+	if s.WalletTransactionName.IsValue() || s.WalletTransactionName.IsNull() {
+		t.WalletTransactionName = s.WalletTransactionName.MustGetNull()
+	}
+	if s.WalletDescription.IsValue() || s.WalletDescription.IsNull() {
+		t.WalletDescription = s.WalletDescription.MustGetNull()
+	}
+	if s.WalletTransactionDate.IsValue() || s.WalletTransactionDate.IsNull() {
+		t.WalletTransactionDate = s.WalletTransactionDate.MustGetNull()
 	}
 }
 
@@ -242,6 +285,26 @@ func (s *FinancekitTransactionLinkSetter) Apply(q *dialect.InsertQuery) {
 				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
 			}
 			return psql.Arg(s.FinancekitAccountID.MustGetNull()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.WalletAmount.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.WalletAmount.MustGetNull()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.WalletTransactionName.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.WalletTransactionName.MustGetNull()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.WalletDescription.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.WalletDescription.MustGetNull()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.WalletTransactionDate.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.WalletTransactionDate.MustGetNull()).WriteSQL(ctx, w, d, start)
 		}))
 }
 
@@ -250,7 +313,7 @@ func (s FinancekitTransactionLinkSetter) UpdateMod() bob.Mod[*dialect.UpdateQuer
 }
 
 func (s FinancekitTransactionLinkSetter) Expressions(prefix ...string) []bob.Expression {
-	exprs := make([]bob.Expression, 0, 7)
+	exprs := make([]bob.Expression, 0, 11)
 
 	if s.FinancekitTransactionID.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
@@ -301,6 +364,34 @@ func (s FinancekitTransactionLinkSetter) Expressions(prefix ...string) []bob.Exp
 		}})
 	}
 
+	if s.WalletAmount.IsValue() || s.WalletAmount.IsNull() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "wallet_amount")...),
+			psql.Arg(s.WalletAmount),
+		}})
+	}
+
+	if s.WalletTransactionName.IsValue() || s.WalletTransactionName.IsNull() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "wallet_transaction_name")...),
+			psql.Arg(s.WalletTransactionName),
+		}})
+	}
+
+	if s.WalletDescription.IsValue() || s.WalletDescription.IsNull() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "wallet_description")...),
+			psql.Arg(s.WalletDescription),
+		}})
+	}
+
+	if s.WalletTransactionDate.IsValue() || s.WalletTransactionDate.IsNull() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "wallet_transaction_date")...),
+			psql.Arg(s.WalletTransactionDate),
+		}})
+	}
+
 	return exprs
 }
 
@@ -311,7 +402,7 @@ func financekitTransactionLinkScanMapper(ctx context.Context, cols []string) (sc
 		idx int
 		dst func(o *FinancekitTransactionLink) any
 	}
-	targets := make([]target, 0, 7)
+	targets := make([]target, 0, 11)
 	for i, col := range cols {
 		switch col {
 		case "financekit_transaction_id":
@@ -328,6 +419,14 @@ func financekitTransactionLinkScanMapper(ctx context.Context, cols []string) (sc
 			targets = append(targets, target{i, func(o *FinancekitTransactionLink) any { return &o.UpdatedAt }})
 		case "financekit_account_id":
 			targets = append(targets, target{i, func(o *FinancekitTransactionLink) any { return &o.FinancekitAccountID }})
+		case "wallet_amount":
+			targets = append(targets, target{i, func(o *FinancekitTransactionLink) any { return &o.WalletAmount }})
+		case "wallet_transaction_name":
+			targets = append(targets, target{i, func(o *FinancekitTransactionLink) any { return &o.WalletTransactionName }})
+		case "wallet_description":
+			targets = append(targets, target{i, func(o *FinancekitTransactionLink) any { return &o.WalletDescription }})
+		case "wallet_transaction_date":
+			targets = append(targets, target{i, func(o *FinancekitTransactionLink) any { return &o.WalletTransactionDate }})
 		}
 	}
 
@@ -633,6 +732,36 @@ func (os FinancekitTransactionLinkSlice) Account(mods ...bob.Mod[*dialect.Select
 	)...)
 }
 
+// FinancekitAccountFinancekitAccountLink starts a query for related objects on financekit_account_links
+func (o *FinancekitTransactionLink) FinancekitAccountFinancekitAccountLink(mods ...bob.Mod[*dialect.SelectQuery]) FinancekitAccountLinksQuery {
+	return FinancekitAccountLinks.Query(append(mods,
+		sm.Where(FinancekitAccountLinks.Columns.FinancekitAccountID.EQ(psql.Arg(o.FinancekitAccountID))),
+	)...)
+}
+
+func (os FinancekitTransactionLinkSlice) FinancekitAccountFinancekitAccountLink(mods ...bob.Mod[*dialect.SelectQuery]) FinancekitAccountLinksQuery {
+	pkFinancekitAccountID := make(pgtypes.Array[null.Val[uuid.UUID]], 0, len(os))
+
+	// the array is only a filter (semi-join), so duplicate keys can be
+	// dropped before they are sent over the wire
+	seenFinancekitAccountID := make(map[null.Val[uuid.UUID]]struct{}, len(os))
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+		if _, ok := seenFinancekitAccountID[o.FinancekitAccountID]; ok {
+			continue
+		}
+		seenFinancekitAccountID[o.FinancekitAccountID] = struct{}{}
+		pkFinancekitAccountID = append(pkFinancekitAccountID, o.FinancekitAccountID)
+	}
+	PKArgExpr := psql.Any(psql.Cast(psql.Arg(pkFinancekitAccountID), "uuid[]"))
+
+	return FinancekitAccountLinks.Query(append(mods,
+		sm.Where(FinancekitAccountLinks.Columns.FinancekitAccountID.EQ(PKArgExpr)),
+	)...)
+}
+
 // Transaction starts a query for related objects on transactions
 func (o *FinancekitTransactionLink) Transaction(mods ...bob.Mod[*dialect.SelectQuery]) TransactionsQuery {
 	return Transactions.Query(append(mods,
@@ -713,6 +842,56 @@ func (financekitTransactionLink0 *FinancekitTransactionLink) AttachAccount(ctx c
 	return nil
 }
 
+func attachFinancekitTransactionLinkFinancekitAccountFinancekitAccountLink0(ctx context.Context, exec bob.Executor, count int, financekitTransactionLink0 *FinancekitTransactionLink, financekitAccountLink1 *FinancekitAccountLink) (*FinancekitTransactionLink, error) {
+	setter := &FinancekitTransactionLinkSetter{
+		FinancekitAccountID: omitnull.From(financekitAccountLink1.FinancekitAccountID),
+	}
+
+	err := financekitTransactionLink0.Update(ctx, exec, setter)
+	if err != nil {
+		return nil, fmt.Errorf("attachFinancekitTransactionLinkFinancekitAccountFinancekitAccountLink0: %w", err)
+	}
+
+	return financekitTransactionLink0, nil
+}
+
+func (financekitTransactionLink0 *FinancekitTransactionLink) InsertFinancekitAccountFinancekitAccountLink(ctx context.Context, exec bob.Executor, related *FinancekitAccountLinkSetter) error {
+	var err error
+
+	financekitAccountLink1, err := FinancekitAccountLinks.Insert(related).One(ctx, exec)
+	if err != nil {
+		return fmt.Errorf("inserting related objects: %w", err)
+	}
+
+	_, err = attachFinancekitTransactionLinkFinancekitAccountFinancekitAccountLink0(ctx, exec, 1, financekitTransactionLink0, financekitAccountLink1)
+	if err != nil {
+		return err
+	}
+
+	financekitTransactionLink0.R.FinancekitAccountFinancekitAccountLink = financekitAccountLink1
+	financekitTransactionLink0.R.Loaded.FinancekitAccountFinancekitAccountLink = true
+
+	financekitAccountLink1.R.FinancekitAccountFinancekitTransactionLinks = append(financekitAccountLink1.R.FinancekitAccountFinancekitTransactionLinks, financekitTransactionLink0)
+
+	return nil
+}
+
+func (financekitTransactionLink0 *FinancekitTransactionLink) AttachFinancekitAccountFinancekitAccountLink(ctx context.Context, exec bob.Executor, financekitAccountLink1 *FinancekitAccountLink) error {
+	var err error
+
+	_, err = attachFinancekitTransactionLinkFinancekitAccountFinancekitAccountLink0(ctx, exec, 1, financekitTransactionLink0, financekitAccountLink1)
+	if err != nil {
+		return err
+	}
+
+	financekitTransactionLink0.R.FinancekitAccountFinancekitAccountLink = financekitAccountLink1
+	financekitTransactionLink0.R.Loaded.FinancekitAccountFinancekitAccountLink = true
+
+	financekitAccountLink1.R.FinancekitAccountFinancekitTransactionLinks = append(financekitAccountLink1.R.FinancekitAccountFinancekitTransactionLinks, financekitTransactionLink0)
+
+	return nil
+}
+
 func attachFinancekitTransactionLinkTransaction0(ctx context.Context, exec bob.Executor, count int, financekitTransactionLink0 *FinancekitTransactionLink, transaction1 *Transaction) (*FinancekitTransactionLink, error) {
 	setter := &FinancekitTransactionLinkSetter{
 		TransactionID: omit.From(transaction1.ID),
@@ -772,6 +951,10 @@ type financekitTransactionLinkWhere[Q psql.Filterable] struct {
 	CreatedAt               psql.WhereMod[Q, time.Time]
 	UpdatedAt               psql.WhereMod[Q, time.Time]
 	FinancekitAccountID     psql.WhereNullMod[Q, uuid.UUID]
+	WalletAmount            psql.WhereNullMod[Q, decimal.Decimal]
+	WalletTransactionName   psql.WhereNullMod[Q, string]
+	WalletDescription       psql.WhereNullMod[Q, string]
+	WalletTransactionDate   psql.WhereNullMod[Q, time.Time]
 	R                       financekitTransactionLinkWhereR[Q]
 }
 
@@ -789,6 +972,10 @@ func buildFinancekitTransactionLinkWhere[Q psql.Filterable](cols financekitTrans
 		CreatedAt:               psql.Where[Q, time.Time](cols.CreatedAt.Expression),
 		UpdatedAt:               psql.Where[Q, time.Time](cols.UpdatedAt.Expression),
 		FinancekitAccountID:     psql.WhereNull[Q, uuid.UUID](cols.FinancekitAccountID.Expression),
+		WalletAmount:            psql.WhereNull[Q, decimal.Decimal](cols.WalletAmount.Expression),
+		WalletTransactionName:   psql.WhereNull[Q, string](cols.WalletTransactionName.Expression),
+		WalletDescription:       psql.WhereNull[Q, string](cols.WalletDescription.Expression),
+		WalletTransactionDate:   psql.WhereNull[Q, time.Time](cols.WalletTransactionDate.Expression),
 		R:                       financekitTransactionLinkWhereR[Q]{cols: cols},
 	}
 }
@@ -809,6 +996,20 @@ func (w financekitTransactionLinkWhereR[Q]) HasAccount(filters ...bob.Mod[*diale
 		sm.Columns(psql.Raw("1")),
 		sm.From(Accounts.NameExpr()),
 		sm.Where(Accounts.Columns.ID.EQ(w.cols.AccountID)),
+	)
+	q.Apply(filters...)
+	return mods.Where[Q]{E: psql.Exists(q)}
+}
+
+// HasFinancekitAccountFinancekitAccountLink filters parents that have a matching FinancekitAccountFinancekitAccountLink using a
+// correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
+// multiply parent rows, so no DISTINCT is needed. The optional filters are
+// applied to the subquery (i.e. to FinancekitAccountLinks).
+func (w financekitTransactionLinkWhereR[Q]) HasFinancekitAccountFinancekitAccountLink(filters ...bob.Mod[*dialect.SelectQuery]) mods.Where[Q] {
+	q := psql.Select(
+		sm.Columns(psql.Raw("1")),
+		sm.From(FinancekitAccountLinks.NameExpr()),
+		sm.Where(FinancekitAccountLinks.Columns.FinancekitAccountID.EQ(w.cols.FinancekitAccountID)),
 	)
 	q.Apply(filters...)
 	return mods.Where[Q]{E: psql.Exists(q)}
@@ -847,6 +1048,19 @@ func (o *FinancekitTransactionLink) Preload(name string, retrieved any) error {
 			rel.R.FinancekitTransactionLinks = FinancekitTransactionLinkSlice{o}
 		}
 		return nil
+	case "FinancekitAccountFinancekitAccountLink":
+		rel, ok := retrieved.(*FinancekitAccountLink)
+		if !ok {
+			return fmt.Errorf("financekitTransactionLink cannot load %T as %q", retrieved, name)
+		}
+
+		o.R.FinancekitAccountFinancekitAccountLink = rel
+		o.R.Loaded.FinancekitAccountFinancekitAccountLink = true
+
+		if rel != nil {
+			rel.R.FinancekitAccountFinancekitTransactionLinks = FinancekitTransactionLinkSlice{o}
+		}
+		return nil
 	case "Transaction":
 		rel, ok := retrieved.(*Transaction)
 		if !ok {
@@ -866,8 +1080,9 @@ func (o *FinancekitTransactionLink) Preload(name string, retrieved any) error {
 }
 
 type financekitTransactionLinkPreloader struct {
-	Account     func(...psql.PreloadOption) psql.Preloader
-	Transaction func(...psql.PreloadOption) psql.Preloader
+	Account                                func(...psql.PreloadOption) psql.Preloader
+	FinancekitAccountFinancekitAccountLink func(...psql.PreloadOption) psql.Preloader
+	Transaction                            func(...psql.PreloadOption) psql.Preloader
 }
 
 func buildFinancekitTransactionLinkPreloader() financekitTransactionLinkPreloader {
@@ -884,6 +1099,19 @@ func buildFinancekitTransactionLinkPreloader() financekitTransactionLinkPreloade
 					},
 				},
 			}, Accounts.Columns.Names(), accountScanMapperNullable, opts...)
+		},
+		FinancekitAccountFinancekitAccountLink: func(opts ...psql.PreloadOption) psql.Preloader {
+			return psql.Preload[*FinancekitAccountLink, FinancekitAccountLinkSlice](psql.PreloadRel{
+				Name: "FinancekitAccountFinancekitAccountLink",
+				Sides: []psql.PreloadSide{
+					{
+						From:        FinancekitTransactionLinks,
+						To:          FinancekitAccountLinks,
+						FromColumns: []string{"financekit_account_id"},
+						ToColumns:   []string{"financekit_account_id"},
+					},
+				},
+			}, FinancekitAccountLinks.Columns.Names(), financekitAccountLinkScanMapperNullable, opts...)
 		},
 		Transaction: func(opts ...psql.PreloadOption) psql.Preloader {
 			return psql.Preload[*Transaction, TransactionSlice](psql.PreloadRel{
@@ -902,13 +1130,17 @@ func buildFinancekitTransactionLinkPreloader() financekitTransactionLinkPreloade
 }
 
 type financekitTransactionLinkThenLoader[Q orm.Loadable] struct {
-	Account     func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
-	Transaction func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	Account                                func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	FinancekitAccountFinancekitAccountLink func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	Transaction                            func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 }
 
 func buildFinancekitTransactionLinkThenLoader[Q orm.Loadable]() financekitTransactionLinkThenLoader[Q] {
 	type AccountLoadInterface interface {
 		LoadAccount(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
+	}
+	type FinancekitAccountFinancekitAccountLinkLoadInterface interface {
+		LoadFinancekitAccountFinancekitAccountLink(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
 	}
 	type TransactionLoadInterface interface {
 		LoadTransaction(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
@@ -919,6 +1151,12 @@ func buildFinancekitTransactionLinkThenLoader[Q orm.Loadable]() financekitTransa
 			"Account",
 			func(ctx context.Context, exec bob.Executor, retrieved AccountLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
 				return retrieved.LoadAccount(ctx, exec, mods...)
+			},
+		),
+		FinancekitAccountFinancekitAccountLink: thenLoadBuilder[Q](
+			"FinancekitAccountFinancekitAccountLink",
+			func(ctx context.Context, exec bob.Executor, retrieved FinancekitAccountFinancekitAccountLinkLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
+				return retrieved.LoadFinancekitAccountFinancekitAccountLink(ctx, exec, mods...)
 			},
 		),
 		Transaction: thenLoadBuilder[Q](
@@ -1005,6 +1243,86 @@ func (os FinancekitTransactionLinkSlice) LoadAccount(ctx context.Context, exec b
 	return nil
 }
 
+// LoadFinancekitAccountFinancekitAccountLink loads the financekitTransactionLink's FinancekitAccountFinancekitAccountLink into the .R struct
+func (o *FinancekitTransactionLink) LoadFinancekitAccountFinancekitAccountLink(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if o == nil {
+		return nil
+	}
+
+	// Reset the relationship
+	o.R.FinancekitAccountFinancekitAccountLink = nil
+	o.R.Loaded.FinancekitAccountFinancekitAccountLink = false
+
+	related, err := o.FinancekitAccountFinancekitAccountLink(mods...).One(ctx, exec)
+	if err != nil {
+		return err
+	}
+
+	related.R.FinancekitAccountFinancekitTransactionLinks = FinancekitTransactionLinkSlice{o}
+
+	o.R.FinancekitAccountFinancekitAccountLink = related
+	o.R.Loaded.FinancekitAccountFinancekitAccountLink = true
+	return nil
+}
+
+// LoadFinancekitAccountFinancekitAccountLink loads the financekitTransactionLink's FinancekitAccountFinancekitAccountLink into the .R struct
+func (os FinancekitTransactionLinkSlice) LoadFinancekitAccountFinancekitAccountLink(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+	if len(os) == 0 {
+		return nil
+	}
+
+	financekitAccountLinks, err := os.FinancekitAccountFinancekitAccountLink(mods...).All(ctx, exec)
+	if err != nil {
+		return err
+	}
+
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+
+		o.R.FinancekitAccountFinancekitAccountLink = nil
+		o.R.Loaded.FinancekitAccountFinancekitAccountLink = true
+	}
+	// O(N+M) stitch via a map keyed by the join column (key -> []parent; was O(N*M)).
+	financekitTransactionLinkByKey := make(map[uuid.UUID][]*FinancekitTransactionLink, len(os))
+	for _, o := range os {
+		if o == nil {
+			continue
+		}
+
+		// NULL never matches any row in SQL, so don't add it to the map
+		if !o.FinancekitAccountID.IsValue() {
+			continue
+		}
+
+		financekitTransactionLinkByKey[o.FinancekitAccountID.MustGet()] = append(financekitTransactionLinkByKey[o.FinancekitAccountID.MustGet()], o)
+	}
+
+	for _, rel := range financekitAccountLinks {
+
+		owners, ok := financekitTransactionLinkByKey[rel.FinancekitAccountID]
+		if !ok {
+			continue
+		}
+
+		for _, o := range owners {
+
+			// to-one: keep only the first matching child (matches the previous break)
+			if o.R.FinancekitAccountFinancekitAccountLink != nil {
+				continue
+			}
+
+			rel.R.FinancekitAccountFinancekitTransactionLinks = append(rel.R.FinancekitAccountFinancekitTransactionLinks, o)
+
+			o.R.FinancekitAccountFinancekitAccountLink = rel
+
+		}
+	}
+
+	return nil
+}
+
 // LoadTransaction loads the financekitTransactionLink's Transaction into the .R struct
 func (o *FinancekitTransactionLink) LoadTransaction(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
 	if o == nil {
@@ -1081,9 +1399,10 @@ func (os FinancekitTransactionLinkSlice) LoadTransaction(ctx context.Context, ex
 }
 
 type financekitTransactionLinkJoins[Q dialect.Joinable] struct {
-	typ         string
-	Account     modAs[Q, accountColumns]
-	Transaction modAs[Q, transactionColumns]
+	typ                                    string
+	Account                                modAs[Q, accountColumns]
+	FinancekitAccountFinancekitAccountLink modAs[Q, financekitAccountLinkColumns]
+	Transaction                            modAs[Q, transactionColumns]
 }
 
 func (j financekitTransactionLinkJoins[Q]) aliasedAs(alias string) financekitTransactionLinkJoins[Q] {
@@ -1101,6 +1420,20 @@ func buildFinancekitTransactionLinkJoins[Q dialect.Joinable](cols financekitTran
 				{
 					mods = append(mods, dialect.Join[Q](typ, Accounts.NameExpr().As(to.Alias())).On(
 						to.ID.EQ(cols.AccountID),
+					))
+				}
+
+				return mods
+			},
+		},
+		FinancekitAccountFinancekitAccountLink: modAs[Q, financekitAccountLinkColumns]{
+			c: FinancekitAccountLinks.Columns,
+			f: func(to financekitAccountLinkColumns) bob.Mod[Q] {
+				mods := make(mods.QueryMods[Q], 0, 1)
+
+				{
+					mods = append(mods, dialect.Join[Q](typ, FinancekitAccountLinks.NameExpr().As(to.Alias())).On(
+						to.FinancekitAccountID.EQ(cols.FinancekitAccountID),
 					))
 				}
 

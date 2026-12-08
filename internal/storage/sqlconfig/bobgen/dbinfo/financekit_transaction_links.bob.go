@@ -78,6 +78,42 @@ var FinancekitTransactionLinks = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		WalletAmount: column{
+			Name:      "wallet_amount",
+			DBType:    "numeric",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
+		WalletTransactionName: column{
+			Name:      "wallet_transaction_name",
+			DBType:    "text",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
+		WalletDescription: column{
+			Name:      "wallet_description",
+			DBType:    "text",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
+		WalletTransactionDate: column{
+			Name:      "wallet_transaction_date",
+			DBType:    "timestamp with time zone",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: financekitTransactionLinkIndexes{
 		FinancekitTransactionLinksPkey: index{
@@ -147,6 +183,15 @@ var FinancekitTransactionLinks = Table[
 			ForeignTable:   "accounts",
 			ForeignColumns: []string{"id"},
 		},
+		FinancekitTransactionLinksFinancekitTransactionLinksFinancekitAccountIDFkey: foreignKey{
+			constraint: constraint{
+				Name:    "financekit_transaction_links.financekit_transaction_links_financekit_account_id_fkey",
+				Columns: []string{"financekit_account_id"},
+				Comment: "",
+			},
+			ForeignTable:   "financekit_account_links",
+			ForeignColumns: []string{"financekit_account_id"},
+		},
 		FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey: foreignKey{
 			constraint: constraint{
 				Name:    "financekit_transaction_links.financekit_transaction_links_transaction_id_fkey",
@@ -169,11 +214,15 @@ type financekitTransactionLinkColumns struct {
 	CreatedAt               column
 	UpdatedAt               column
 	FinancekitAccountID     column
+	WalletAmount            column
+	WalletTransactionName   column
+	WalletDescription       column
+	WalletTransactionDate   column
 }
 
 func (c financekitTransactionLinkColumns) AsSlice() []column {
 	return []column{
-		c.FinancekitTransactionID, c.TransactionID, c.AccountID, c.MerchantCategoryCode, c.CreatedAt, c.UpdatedAt, c.FinancekitAccountID,
+		c.FinancekitTransactionID, c.TransactionID, c.AccountID, c.MerchantCategoryCode, c.CreatedAt, c.UpdatedAt, c.FinancekitAccountID, c.WalletAmount, c.WalletTransactionName, c.WalletDescription, c.WalletTransactionDate,
 	}
 }
 
@@ -190,13 +239,14 @@ func (i financekitTransactionLinkIndexes) AsSlice() []index {
 }
 
 type financekitTransactionLinkForeignKeys struct {
-	FinancekitTransactionLinksFinancekitTransactionLinksAccountIDFkey     foreignKey
-	FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey foreignKey
+	FinancekitTransactionLinksFinancekitTransactionLinksAccountIDFkey           foreignKey
+	FinancekitTransactionLinksFinancekitTransactionLinksFinancekitAccountIDFkey foreignKey
+	FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey       foreignKey
 }
 
 func (f financekitTransactionLinkForeignKeys) AsSlice() []foreignKey {
 	return []foreignKey{
-		f.FinancekitTransactionLinksFinancekitTransactionLinksAccountIDFkey, f.FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey,
+		f.FinancekitTransactionLinksFinancekitTransactionLinksAccountIDFkey, f.FinancekitTransactionLinksFinancekitTransactionLinksFinancekitAccountIDFkey, f.FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey,
 	}
 }
 
