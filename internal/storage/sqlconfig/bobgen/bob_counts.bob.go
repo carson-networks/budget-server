@@ -21,38 +21,42 @@ var (
 )
 
 type preloadCounts struct {
-	Account     accountCountPreloader
-	APIKey      apiKeyCountPreloader
-	Category    categoryCountPreloader
-	PlaidItem   plaidItemCountPreloader
-	Transaction transactionCountPreloader
+	Account               accountCountPreloader
+	APIKey                apiKeyCountPreloader
+	Category              categoryCountPreloader
+	FinancekitAccountLink financekitAccountLinkCountPreloader
+	PlaidItem             plaidItemCountPreloader
+	Transaction           transactionCountPreloader
 }
 
 func getPreloadCount() preloadCounts {
 	return preloadCounts{
-		Account:     buildAccountCountPreloader(),
-		APIKey:      buildAPIKeyCountPreloader(),
-		Category:    buildCategoryCountPreloader(),
-		PlaidItem:   buildPlaidItemCountPreloader(),
-		Transaction: buildTransactionCountPreloader(),
+		Account:               buildAccountCountPreloader(),
+		APIKey:                buildAPIKeyCountPreloader(),
+		Category:              buildCategoryCountPreloader(),
+		FinancekitAccountLink: buildFinancekitAccountLinkCountPreloader(),
+		PlaidItem:             buildPlaidItemCountPreloader(),
+		Transaction:           buildTransactionCountPreloader(),
 	}
 }
 
 type thenLoadCounts[Q orm.Loadable] struct {
-	Account     accountCountThenLoader[Q]
-	APIKey      apiKeyCountThenLoader[Q]
-	Category    categoryCountThenLoader[Q]
-	PlaidItem   plaidItemCountThenLoader[Q]
-	Transaction transactionCountThenLoader[Q]
+	Account               accountCountThenLoader[Q]
+	APIKey                apiKeyCountThenLoader[Q]
+	Category              categoryCountThenLoader[Q]
+	FinancekitAccountLink financekitAccountLinkCountThenLoader[Q]
+	PlaidItem             plaidItemCountThenLoader[Q]
+	Transaction           transactionCountThenLoader[Q]
 }
 
 func getThenLoadCount[Q orm.Loadable]() thenLoadCounts[Q] {
 	return thenLoadCounts[Q]{
-		Account:     buildAccountCountThenLoader[Q](),
-		APIKey:      buildAPIKeyCountThenLoader[Q](),
-		Category:    buildCategoryCountThenLoader[Q](),
-		PlaidItem:   buildPlaidItemCountThenLoader[Q](),
-		Transaction: buildTransactionCountThenLoader[Q](),
+		Account:               buildAccountCountThenLoader[Q](),
+		APIKey:                buildAPIKeyCountThenLoader[Q](),
+		Category:              buildCategoryCountThenLoader[Q](),
+		FinancekitAccountLink: buildFinancekitAccountLinkCountThenLoader[Q](),
+		PlaidItem:             buildPlaidItemCountThenLoader[Q](),
+		Transaction:           buildTransactionCountThenLoader[Q](),
 	}
 }
 

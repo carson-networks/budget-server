@@ -7,6 +7,7 @@ type SyncPlanner struct {
 	in      PlanInput
 	plan    SyncPlan
 	deleted map[string]struct{}
+	rekeyed map[string]struct{}
 }
 
 func New(in PlanInput) *SyncPlanner {
@@ -17,6 +18,7 @@ func New(in PlanInput) *SyncPlanner {
 func (p *SyncPlanner) Plan() SyncPlan {
 	p.plan = SyncPlan{}
 	p.deleted = make(map[string]struct{})
+	p.rekeyed = make(map[string]struct{})
 
 	p.applyTransactions()
 	p.applyDeletedIDs()

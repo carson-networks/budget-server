@@ -20,6 +20,11 @@ type LinkStore interface {
 	DeleteLink(ctx context.Context, externalID string) error
 }
 
+// LinkRekeyer is optionally implemented by LinkStores that support re-keying links on take-over.
+type LinkRekeyer interface {
+	RekeyLink(ctx context.Context, oldExternalID, newExternalID string) error
+}
+
 // Executor plans and persists a single account sync batch inside an open storage.Writer transaction.
 type Executor struct {
 	writer    *storage.Writer
@@ -49,6 +54,9 @@ func (e *Executor) Run(ctx context.Context, input planner.PlanInput) (planner.Sy
 	plan := planner.New(input).Plan()
 
 	if err := e.applyInserts(ctx, plan.Inserts); err != nil {
+		return planner.SyncPlan{}, err
+	}
+	if err := e.applyRekeys(ctx, plan.Rekeys); err != nil {
 		return planner.SyncPlan{}, err
 	}
 	if err := e.applyUpdates(ctx, plan.Updates); err != nil {
@@ -84,6 +92,22 @@ func (e *Executor) applyInserts(ctx context.Context, inserts []planner.Transacti
 		}
 		if err := e.links.CreateLink(ctx, tx.ExternalID, txID); err != nil {
 			return fmt.Errorf("creating transaction link: %w", err)
+		}
+	}
+	return nil
+}
+
+func (e *Executor) applyRekeys(ctx context.Context, rekeys []planner.RekeyOp) error {
+	if len(rekeys) == 0 {
+		return nil
+	}
+	rekeyer, ok := e.links.(LinkRekeyer)
+	if !ok {
+		return fmt.Errorf("link store does not support re-keying")
+	}
+	for _, op := range rekeys {
+		if err := rekeyer.RekeyLink(ctx, op.OldExternalID, op.NewExternalID); err != nil {
+			return fmt.Errorf("re-keying transaction link: %w", err)
 		}
 	}
 	return nil

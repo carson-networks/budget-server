@@ -69,6 +69,15 @@ var FinancekitTransactionLinks = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		FinancekitAccountID: column{
+			Name:      "financekit_account_id",
+			DBType:    "uuid",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: financekitTransactionLinkIndexes{
 		FinancekitTransactionLinksPkey: index{
@@ -138,6 +147,15 @@ var FinancekitTransactionLinks = Table[
 			ForeignTable:   "accounts",
 			ForeignColumns: []string{"id"},
 		},
+		FinancekitTransactionLinksFinancekitTransactionLinksFinancekitAccountIDFkey: foreignKey{
+			constraint: constraint{
+				Name:    "financekit_transaction_links.financekit_transaction_links_financekit_account_id_fkey",
+				Columns: []string{"financekit_account_id"},
+				Comment: "",
+			},
+			ForeignTable:   "financekit_account_links",
+			ForeignColumns: []string{"financekit_account_id"},
+		},
 		FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey: foreignKey{
 			constraint: constraint{
 				Name:    "financekit_transaction_links.financekit_transaction_links_transaction_id_fkey",
@@ -159,11 +177,12 @@ type financekitTransactionLinkColumns struct {
 	MerchantCategoryCode    column
 	CreatedAt               column
 	UpdatedAt               column
+	FinancekitAccountID     column
 }
 
 func (c financekitTransactionLinkColumns) AsSlice() []column {
 	return []column{
-		c.FinancekitTransactionID, c.TransactionID, c.AccountID, c.MerchantCategoryCode, c.CreatedAt, c.UpdatedAt,
+		c.FinancekitTransactionID, c.TransactionID, c.AccountID, c.MerchantCategoryCode, c.CreatedAt, c.UpdatedAt, c.FinancekitAccountID,
 	}
 }
 
@@ -180,13 +199,14 @@ func (i financekitTransactionLinkIndexes) AsSlice() []index {
 }
 
 type financekitTransactionLinkForeignKeys struct {
-	FinancekitTransactionLinksFinancekitTransactionLinksAccountIDFkey     foreignKey
-	FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey foreignKey
+	FinancekitTransactionLinksFinancekitTransactionLinksAccountIDFkey           foreignKey
+	FinancekitTransactionLinksFinancekitTransactionLinksFinancekitAccountIDFkey foreignKey
+	FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey       foreignKey
 }
 
 func (f financekitTransactionLinkForeignKeys) AsSlice() []foreignKey {
 	return []foreignKey{
-		f.FinancekitTransactionLinksFinancekitTransactionLinksAccountIDFkey, f.FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey,
+		f.FinancekitTransactionLinksFinancekitTransactionLinksAccountIDFkey, f.FinancekitTransactionLinksFinancekitTransactionLinksFinancekitAccountIDFkey, f.FinancekitTransactionLinksFinancekitTransactionLinksTransactionIDFkey,
 	}
 }
 

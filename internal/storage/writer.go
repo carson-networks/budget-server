@@ -70,7 +70,9 @@ type IFinanceKitWriter interface {
 	DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error
 	FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*fkstore.TransactionLink, error)
 	ListTransactionLinksByAccountID(ctx context.Context, accountID uuid.UUID) ([]*fkstore.TransactionLink, error)
+	ListUnclaimedTransactionLinks(ctx context.Context, accountID, ownerFinanceKitAccountID uuid.UUID, cutoff time.Time) ([]*fkstore.TransactionLink, error)
 	CreateTransactionLink(ctx context.Context, link *fkstore.TransactionLink) error
+	RekeyTransactionLink(ctx context.Context, oldFinanceKitTxnID, newFinanceKitTxnID, financeKitAccountID uuid.UUID, mcc *int32) error
 	TouchTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error
 	DeleteTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error
 }
