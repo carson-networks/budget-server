@@ -33,23 +33,26 @@ func TestPlaidSync_PersistsInsertUpdateDeleteAndBalance(t *testing.T) {
 	now := time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC)
 	merchant := "Uber"
 
-	mockPlaid.On("FindTransactionLink", ctx, "p-new").Return(nil, nil)
-	mockPlaid.On("FindTransactionLink", ctx, "p-upd").Return(&plaidstore.TransactionLink{
-		PlaidTransactionID: "p-upd",
-		TransactionID:      updatedTxID,
-		PlaidAccountID:     "p-acc-1",
+	mockPlaid.On("FindTransactionLinksByIDs", ctx, []string{"p-new", "p-upd", "p-del"}).Return(map[string]*plaidstore.TransactionLink{
+		"p-upd": {
+			PlaidTransactionID: "p-upd",
+			TransactionID:      updatedTxID,
+			PlaidAccountID:     "p-acc-1",
+		},
+		"p-del": {
+			PlaidTransactionID: "p-del",
+			TransactionID:      deletedTxID,
+			PlaidAccountID:     "p-acc-1",
+		},
 	}, nil)
-	mockPlaid.On("FindTransactionLink", ctx, "p-del").Return(&plaidstore.TransactionLink{
-		PlaidTransactionID: "p-del",
-		TransactionID:      deletedTxID,
-		PlaidAccountID:     "p-acc-1",
-	}, nil)
-	mockTxn.On("FindByID", ctx, updatedTxID).Return(&transaction.Transaction{
-		ID:              updatedTxID,
-		AccountID:       accountID,
-		Amount:          decimal.RequireFromString("-10.00"),
-		TransactionName: "Old Name",
-		TransactionDate: now,
+	mockTxn.On("FindByIDs", ctx, []uuid.UUID{updatedTxID}).Return(map[uuid.UUID]*transaction.Transaction{
+		updatedTxID: {
+			ID:              updatedTxID,
+			AccountID:       accountID,
+			Amount:          decimal.RequireFromString("-10.00"),
+			TransactionName: "Old Name",
+			TransactionDate: now,
+		},
 	}, nil)
 	mockSync.On("FindByAccountID", ctx, accountID).Return(&syncstore.Sync{AccountID: accountID}, nil)
 

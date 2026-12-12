@@ -35,18 +35,18 @@ func New(writer *storage.Writer, accountID uuid.UUID, links LinkStore) *Executor
 	}
 }
 
-func (e *Executor) Run(ctx context.Context, in planner.PlanInput) (planner.SyncPlan, error) {
-	if in.Balance != nil && in.ExistingBalanceAsOf == nil {
+func (e *Executor) Run(ctx context.Context, input planner.PlanInput) (planner.SyncPlan, error) {
+	if input.Balance != nil && input.ExistingBalanceAsOf == nil {
 		syncRow, err := e.writer.Sync.FindByAccountID(ctx, e.accountID)
 		if err != nil {
 			return planner.SyncPlan{}, fmt.Errorf("finding sync record: %w", err)
 		}
 		if syncRow != nil {
-			in.ExistingBalanceAsOf = syncRow.BalanceAsOf
+			input.ExistingBalanceAsOf = syncRow.BalanceAsOf
 		}
 	}
 
-	plan := planner.New(in).Plan()
+	plan := planner.New(input).Plan()
 
 	if err := e.applyInserts(ctx, plan.Inserts); err != nil {
 		return planner.SyncPlan{}, err

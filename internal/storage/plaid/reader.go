@@ -133,6 +133,23 @@ func (r *Reader) FindTransactionLink(ctx context.Context, plaidTxnID string) (*T
 	return bobTransactionLinkToLink(row), nil
 }
 
+func (r *Reader) FindTransactionLinksByIDs(ctx context.Context, plaidTxnIDs []string) (map[string]*TransactionLink, error) {
+	if len(plaidTxnIDs) == 0 {
+		return map[string]*TransactionLink{}, nil
+	}
+	rows, err := bobgen.PlaidTransactionLinks.Query(
+		bobgen.SelectWhere.PlaidTransactionLinks.PlaidTransactionID.In(plaidTxnIDs...),
+	).All(ctx, r.exec)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*TransactionLink, len(rows))
+	for _, row := range rows {
+		out[row.PlaidTransactionID] = bobTransactionLinkToLink(row)
+	}
+	return out, nil
+}
+
 func bobPlaidItemToItem(row *bobgen.PlaidItem) *PlaidItem {
 	return &PlaidItem{
 		ID:              row.ID,

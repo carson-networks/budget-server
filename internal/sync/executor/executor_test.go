@@ -100,8 +100,8 @@ func TestExecutorRun_PersistsAllOperations(t *testing.T) {
 			},
 		},
 		Transactions: []planner.IncomingTransaction{
-			{Transaction: planner.Transaction{ExternalID: "ext-new", Amount: decimal.RequireFromString("-12.00"), Name: "New Coffee", Date: now, Pending: true}},
-			{Transaction: planner.Transaction{ExternalID: "ext-upd", Amount: decimal.RequireFromString("-20.00"), Name: "Booked Lunch", Date: now, Pending: false}},
+			{ExternalID: "ext-new", Amount: decimal.RequireFromString("-12.00"), Name: "New Coffee", Date: now, Pending: true},
+			{ExternalID: "ext-upd", Amount: decimal.RequireFromString("-20.00"), Name: "Booked Lunch", Date: now, Pending: false},
 		},
 		DeletedIDs:  []string{"ext-del"},
 		Balance:     &planner.Balance{Amount: decimal.RequireFromString("320.50"), AsOf: now},

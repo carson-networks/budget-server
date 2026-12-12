@@ -12,6 +12,7 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage"
 	"github.com/carson-networks/budget-server/internal/storage/account"
 	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
+	"github.com/carson-networks/budget-server/internal/storage/transaction"
 	"github.com/carson-networks/budget-server/internal/sync/executor"
 	"github.com/carson-networks/budget-server/internal/sync/planner"
 )
@@ -196,6 +197,21 @@ func (a *FinanceKitSync) loadExisting(ctx context.Context, writer *storage.Write
 		}
 	}
 
+	txIDs := make([]uuid.UUID, 0, len(linksByID))
+	for id, txLink := range linksByID {
+		if _, load := needsRow[id]; load {
+			txIDs = append(txIDs, txLink.TransactionID)
+		}
+	}
+	var rowsByID map[uuid.UUID]*transaction.Transaction
+	if len(txIDs) > 0 {
+		var err error
+		rowsByID, err = writer.Transaction.FindByIDs(ctx, txIDs)
+		if err != nil {
+			return nil, fmt.Errorf("finding transactions for update: %w", err)
+		}
+	}
+
 	existing := make(map[string]planner.LinkedTransaction, len(linksByID))
 	for id, txLink := range linksByID {
 		extID := id.String()
@@ -204,11 +220,8 @@ func (a *FinanceKitSync) loadExisting(ctx context.Context, writer *storage.Write
 			TransactionID: txLink.TransactionID,
 		}
 		if _, load := needsRow[id]; load {
-			row, err := writer.Transaction.FindByID(ctx, txLink.TransactionID)
-			if err != nil {
-				return nil, fmt.Errorf("finding transaction for update: %w", err)
-			}
-			if row == nil {
+			row, ok := rowsByID[txLink.TransactionID]
+			if !ok {
 				return nil, fmt.Errorf("transaction %s not found", txLink.TransactionID)
 			}
 			entry.Amount = row.Amount

@@ -97,20 +97,23 @@ func (p *PlaidProvider) syncItem(ctx context.Context, reader *storage.Reader, it
 		s.Transactions = append(s.Transactions, tx)
 	}
 
-	for _, plaidTxnID := range removed {
-		link, err := reader.Plaid.FindTransactionLink(ctx, plaidTxnID)
+	if len(removed) > 0 {
+		removedLinks, err := reader.Plaid.FindTransactionLinksByIDs(ctx, removed)
 		if err != nil {
-			return fmt.Errorf("finding transaction link for removal %s: %w", plaidTxnID, err)
+			return fmt.Errorf("finding transaction links for removal: %w", err)
 		}
-		if link == nil {
-			continue
+		for _, plaidTxnID := range removed {
+			link, ok := removedLinks[plaidTxnID]
+			if !ok {
+				continue
+			}
+			internalAccID, ok := plaidToInternal[link.PlaidAccountID]
+			if !ok {
+				continue
+			}
+			s := getSync(internalAccID, link.PlaidAccountID)
+			s.DeletedIDs = append(s.DeletedIDs, plaidTxnID)
 		}
-		internalAccID, ok := plaidToInternal[link.PlaidAccountID]
-		if !ok {
-			continue
-		}
-		s := getSync(internalAccID, link.PlaidAccountID)
-		s.DeletedIDs = append(s.DeletedIDs, plaidTxnID)
 	}
 
 	balances, err := p.client.GetAccountBalances(ctx, item.AccessToken)

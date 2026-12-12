@@ -8,6 +8,7 @@ import (
 
 	"github.com/carson-networks/budget-server/internal/storage"
 	plaidstore "github.com/carson-networks/budget-server/internal/storage/plaid"
+	"github.com/carson-networks/budget-server/internal/storage/transaction"
 	"github.com/carson-networks/budget-server/internal/sync/executor"
 	"github.com/carson-networks/budget-server/internal/sync/planner"
 )
@@ -66,25 +67,38 @@ func (a *PlaidSync) loadExisting(ctx context.Context, writer *storage.Writer) (m
 		}
 	}
 
-	existing := make(map[string]planner.LinkedTransaction, len(ids))
-	for _, id := range ids {
-		link, err := writer.Plaid.FindTransactionLink(ctx, id)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	linksByID, err := writer.Plaid.FindTransactionLinksByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("finding plaid transaction links: %w", err)
+	}
+
+	txIDs := make([]uuid.UUID, 0, len(linksByID))
+	for id, link := range linksByID {
+		if _, load := needsRow[id]; load {
+			txIDs = append(txIDs, link.TransactionID)
+		}
+	}
+	var rowsByID map[uuid.UUID]*transaction.Transaction
+	if len(txIDs) > 0 {
+		rowsByID, err = writer.Transaction.FindByIDs(ctx, txIDs)
 		if err != nil {
-			return nil, fmt.Errorf("finding plaid transaction link %s: %w", id, err)
+			return nil, fmt.Errorf("finding transactions for update: %w", err)
 		}
-		if link == nil {
-			continue
-		}
+	}
+
+	existing := make(map[string]planner.LinkedTransaction, len(linksByID))
+	for id, link := range linksByID {
 		entry := planner.LinkedTransaction{
 			Transaction:   planner.Transaction{ExternalID: id},
 			TransactionID: link.TransactionID,
 		}
 		if _, load := needsRow[id]; load {
-			row, err := writer.Transaction.FindByID(ctx, link.TransactionID)
-			if err != nil {
-				return nil, fmt.Errorf("finding transaction for update: %w", err)
-			}
-			if row == nil {
+			row, ok := rowsByID[link.TransactionID]
+			if !ok {
 				return nil, fmt.Errorf("transaction %s not found", link.TransactionID)
 			}
 			entry.Amount = row.Amount

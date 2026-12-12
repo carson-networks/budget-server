@@ -32,6 +32,23 @@ func (r *Reader) FindByID(ctx context.Context, id uuid.UUID) (*Transaction, erro
 	return bobTransactionToTransaction(row), nil
 }
 
+func (r *Reader) FindByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*Transaction, error) {
+	if len(ids) == 0 {
+		return map[uuid.UUID]*Transaction{}, nil
+	}
+	rows, err := bobgen.Transactions.Query(
+		bobgen.SelectWhere.Transactions.ID.In(ids...),
+	).All(ctx, r.exec)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]*Transaction, len(rows))
+	for _, row := range rows {
+		out[row.ID] = bobTransactionToTransaction(row)
+	}
+	return out, nil
+}
+
 func listWhereMods(filter *TransactionFilter) []bob.Mod[*dialect.SelectQuery] {
 	if filter == nil {
 		return nil

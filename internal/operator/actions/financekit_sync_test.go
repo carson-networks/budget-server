@@ -274,13 +274,15 @@ func TestFinanceKitSync_PersistsNormalizedBatchAndAdvancesState(t *testing.T) {
 		updateFKID: {FinanceKitTransactionID: updateFKID, TransactionID: updateTxID, AccountID: accountID},
 		deleteFKID: {FinanceKitTransactionID: deleteFKID, TransactionID: deleteTxID, AccountID: accountID},
 	}, nil)
-	mockTxn.On("FindByID", ctx, updateTxID).Return(&transaction.Transaction{
-		ID:              updateTxID,
-		AccountID:       accountID,
-		Amount:          decimal.RequireFromString("-30.00"),
-		TransactionName: "Pending Dinner",
-		TransactionDate: now,
-		Pending:         true,
+	mockTxn.On("FindByIDs", ctx, []uuid.UUID{updateTxID}).Return(map[uuid.UUID]*transaction.Transaction{
+		updateTxID: {
+			ID:              updateTxID,
+			AccountID:       accountID,
+			Amount:          decimal.RequireFromString("-30.00"),
+			TransactionName: "Pending Dinner",
+			TransactionDate: now,
+			Pending:         true,
+		},
 	}, nil)
 	mockSync.On("FindByAccountID", ctx, accountID).Return(&syncstore.Sync{AccountID: accountID}, nil)
 
