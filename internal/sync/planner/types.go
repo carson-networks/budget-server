@@ -41,6 +41,13 @@ type PlanInput struct {
 	ExistingBalanceAsOf *time.Time
 	CreditLimit         *decimal.Decimal
 	Existing            map[string]LinkedTransaction
+	Unclaimed           []LinkedTransaction
+}
+
+type RekeyOp struct {
+	OldExternalID string
+	NewExternalID string
+	TransactionID uuid.UUID
 }
 
 type DeleteOp struct {
@@ -57,6 +64,7 @@ type Counts struct {
 
 type SyncPlan struct {
 	Inserts     []Transaction
+	Rekeys      []RekeyOp
 	Updates     []LinkedTransaction
 	Deletes     []DeleteOp
 	Balance     *Balance

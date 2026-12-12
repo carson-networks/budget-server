@@ -305,3 +305,50 @@ func TestFinanceKitLinkAccount_ExistingAccount_NotFound(t *testing.T) {
 	err := action.Perform(context.Background(), w)
 	assert.ErrorIs(t, err, ErrAccountNotFound)
 }
+
+func TestFinanceKitLinkAccount_ExistingAccount_DifferentFKID_SetsSyncCutoffDate(t *testing.T) {
+	existingFKID := uuid.Must(uuid.NewV4())
+	newFKID := uuid.Must(uuid.NewV4())
+	ownerKeyID := uuid.Must(uuid.NewV4())
+	callerKeyID := uuid.Must(uuid.NewV4())
+	accID := uuid.Must(uuid.NewV4())
+	lastSynced := time.Date(2026, 5, 20, 15, 0, 0, 0, time.UTC)
+	expectedCutoff := lastSynced.Add(-14 * 24 * time.Hour)
+
+	w, mockAccount, mockSync, mockFK, mockKeys := newFKLinkTestWriter(t)
+	mockAccount.On("FindByIDForUpdate", mock.Anything, accID).Return(&account.Account{ID: accID, Name: "Apple Card"}, nil)
+	mockSync.On("FindByAccountID", mock.Anything, accID).Return(&syncstore.Sync{
+		AccountID:    accID,
+		SyncType:     syncstore.SyncType_FinanceKit,
+		LastSyncedAt: &lastSynced,
+	}, nil)
+	mockFK.On("FindAccountLink", mock.Anything, newFKID).Return(nil, nil)
+	mockFK.On("ListAccountLinksByAccountID", mock.Anything, accID).Return([]*fkstore.AccountLink{
+		{
+			FinanceKitAccountID: existingFKID,
+			AccountID:           accID,
+			APIKeyID:            ownerKeyID,
+			InstitutionName:     "Apple",
+		},
+	}, nil)
+	mockKeys.On("FindByID", mock.Anything, ownerKeyID).Return(&apikeystore.APIKey{ID: ownerKeyID, Name: "Phone A"}, nil)
+	mockFK.On("ReassignAccountOwner", mock.Anything, accID, callerKeyID).Return(nil)
+	mockFK.On("CreateAccountLink", mock.Anything, &fkstore.AccountLink{
+		FinanceKitAccountID: newFKID,
+		AccountID:           accID,
+		APIKeyID:            callerKeyID,
+		InstitutionName:     "Apple",
+		SyncCutoffDate:      &expectedCutoff,
+	}).Return(nil)
+
+	action := &FinanceKitLinkAccount{
+		FinanceKitAccountID: newFKID,
+		APIKeyID:            callerKeyID,
+		ExistingAccountID:   accID,
+		TakeOver:            true,
+	}
+
+	require.NoError(t, action.Perform(context.Background(), w))
+	assert.Equal(t, accID, action.AccountID)
+	mockFK.AssertExpectations(t)
+}

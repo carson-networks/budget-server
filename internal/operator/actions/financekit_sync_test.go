@@ -296,6 +296,7 @@ func TestFinanceKitSync_PersistsNormalizedBatchAndAdvancesState(t *testing.T) {
 		FinanceKitTransactionID: debitFKID,
 		TransactionID:           debitTxID,
 		AccountID:               accountID,
+		FinanceKitAccountID:     &fkAccountID,
 		MerchantCategoryCode:    &mcc,
 	}).Return(nil)
 
@@ -309,6 +310,7 @@ func TestFinanceKitSync_PersistsNormalizedBatchAndAdvancesState(t *testing.T) {
 		FinanceKitTransactionID: creditFKID,
 		TransactionID:           creditTxID,
 		AccountID:               accountID,
+		FinanceKitAccountID:     &fkAccountID,
 	}).Return(nil)
 
 	mockTxn.On("Update", ctx, updateTxID, mock.MatchedBy(func(u *transaction.TransactionUpdate) bool {
@@ -422,6 +424,189 @@ func TestFinanceKitSync_ReconcileRemovesOrphanAndClearsNeedsReconcile(t *testing
 	assert.Equal(t, int32(1), action.Deleted)
 	assert.Equal(t, int64(2), action.SyncVersion)
 
+	mockFK.AssertExpectations(t)
+	mockTxn.AssertExpectations(t)
+	mockSync.AssertExpectations(t)
+}
+
+func TestFinanceKitSync_TakeOverSkipsPreCutoverAndRekeysOverlap(t *testing.T) {
+	ctx := context.Background()
+	writer := storage.NewWriterForTest()
+	mockFK := writer.FinanceKit.(*storage.MockIFinanceKitWriter)
+	mockTxn := writer.Transaction.(*storage.MockITransactionWriter)
+	mockSync := writer.Sync.(*storage.MockISyncWriter)
+
+	newFKAccountID := uuid.Must(uuid.NewV4())
+	oldFKAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	cutoff := time.Date(2026, 5, 6, 0, 0, 0, 0, time.UTC)
+	ancientDay := time.Date(2024, 3, 15, 12, 0, 0, 0, time.UTC)
+	overlapDay := time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC)
+	settledTime := time.Date(2026, 5, 10, 15, 0, 0, 0, time.UTC)
+	mcc := int32(5814)
+
+	newAncientID := uuid.Must(uuid.NewV4())
+	newDeletedOldID := uuid.Must(uuid.NewV4())
+	newOverlapBookedID := uuid.Must(uuid.NewV4())
+	newPendingSettledID := uuid.Must(uuid.NewV4())
+	newDup1ID := uuid.Must(uuid.NewV4())
+	newDup2ID := uuid.Must(uuid.NewV4())
+
+	oldOverlapBookedID := uuid.Must(uuid.NewV4())
+	oldPendingID := uuid.Must(uuid.NewV4())
+	oldDup1ID := uuid.Must(uuid.NewV4())
+
+	overlapBookedTxID := uuid.Must(uuid.NewV4())
+	pendingTxID := uuid.Must(uuid.NewV4())
+	dup1TxID := uuid.Must(uuid.NewV4())
+	dup2TxID := uuid.Must(uuid.NewV4())
+
+	mockFK.On("FindAccountLinkForUpdate", ctx, newFKAccountID).Return(&fkstore.AccountLink{
+		FinanceKitAccountID: newFKAccountID,
+		AccountID:           accountID,
+		APIKeyID:            keyID,
+		SyncVersion:         1,
+		SyncCutoffDate:      &cutoff,
+	}, nil)
+	mockFK.On("FindTransactionLinksByIDs", ctx, []uuid.UUID{
+		newAncientID, newDeletedOldID, newOverlapBookedID, newPendingSettledID, newDup1ID, newDup2ID,
+	}).Return(map[uuid.UUID]*fkstore.TransactionLink{}, nil)
+	mockFK.On("ListUnclaimedTransactionLinks", ctx, accountID, newFKAccountID, cutoff).Return([]*fkstore.TransactionLink{
+		{FinanceKitTransactionID: oldOverlapBookedID, TransactionID: overlapBookedTxID, AccountID: accountID, FinanceKitAccountID: &oldFKAccountID},
+		{FinanceKitTransactionID: oldPendingID, TransactionID: pendingTxID, AccountID: accountID, FinanceKitAccountID: &oldFKAccountID},
+		{FinanceKitTransactionID: oldDup1ID, TransactionID: dup1TxID, AccountID: accountID, FinanceKitAccountID: &oldFKAccountID},
+	}, nil)
+	mockTxn.On("FindByIDs", ctx, []uuid.UUID{overlapBookedTxID, pendingTxID, dup1TxID}).Return(map[uuid.UUID]*transaction.Transaction{
+		overlapBookedTxID: {
+			ID:              overlapBookedTxID,
+			AccountID:       accountID,
+			Amount:          decimal.RequireFromString("-42.00"),
+			TransactionName: "Groceries",
+			TransactionDate: overlapDay,
+			Pending:         false,
+		},
+		pendingTxID: {
+			ID:              pendingTxID,
+			AccountID:       accountID,
+			Amount:          decimal.RequireFromString("-25.00"),
+			TransactionName: "Bistro",
+			TransactionDate: overlapDay,
+			Pending:         true,
+		},
+		dup1TxID: {
+			ID:              dup1TxID,
+			AccountID:       accountID,
+			Amount:          decimal.RequireFromString("-5.00"),
+			TransactionName: "Starbucks",
+			TransactionDate: overlapDay,
+			Pending:         false,
+		},
+	}, nil)
+
+	mockFK.On("RekeyTransactionLink", ctx, oldOverlapBookedID, newOverlapBookedID, newFKAccountID, (*int32)(nil)).Return(nil)
+	mockFK.On("RekeyTransactionLink", ctx, oldPendingID, newPendingSettledID, newFKAccountID, &mcc).Return(nil)
+	mockTxn.On("Update", ctx, pendingTxID, mock.MatchedBy(func(u *transaction.TransactionUpdate) bool {
+		return u.Amount.Equal(decimal.RequireFromString("-25.00")) &&
+			u.TransactionName == "Bistro" &&
+			u.TransactionDate.Equal(settledTime) &&
+			!u.Pending
+	})).Return(nil)
+	mockFK.On("TouchTransactionLink", ctx, newPendingSettledID).Return(nil)
+	mockFK.On("RekeyTransactionLink", ctx, oldDup1ID, newDup1ID, newFKAccountID, (*int32)(nil)).Return(nil)
+	mockTxn.On("Insert", ctx, mock.MatchedBy(func(c *transaction.TransactionCreate) bool {
+		return c.AccountID == accountID &&
+			c.Amount.Equal(decimal.RequireFromString("-5.00")) &&
+			c.TransactionName == "Starbucks" &&
+			!c.Pending
+	})).Return(dup2TxID, nil)
+	mockFK.On("CreateTransactionLink", ctx, &fkstore.TransactionLink{
+		FinanceKitTransactionID: newDup2ID,
+		TransactionID:           dup2TxID,
+		AccountID:               accountID,
+		FinanceKitAccountID:     &newFKAccountID,
+	}).Return(nil)
+
+	mockSync.On("TouchLastSyncedAt", ctx, accountID).Return(nil)
+	mockFK.On("AdvanceAccountSyncState", ctx, newFKAccountID, []byte(nil), false).Return(int64(2), nil)
+
+	action := &FinanceKitSync{
+		FinanceKitAccountID: newFKAccountID,
+		APIKeyID:            keyID,
+		Transactions: []FinanceKitTransactionInput{
+			{FinanceKitTransactionID: newAncientID, Amount: decimal.RequireFromString("100.00"), Description: "Years Old", TransactionDate: ancientDay},
+			{FinanceKitTransactionID: newDeletedOldID, Amount: decimal.RequireFromString("19.99"), Description: "Manually Deleted", TransactionDate: ancientDay},
+			{FinanceKitTransactionID: newOverlapBookedID, Amount: decimal.RequireFromString("42.00"), Description: "Groceries", TransactionDate: overlapDay},
+			{FinanceKitTransactionID: newPendingSettledID, Amount: decimal.RequireFromString("25.00"), Description: "Bistro", MerchantCategoryCode: &mcc, TransactionDate: settledTime},
+			{FinanceKitTransactionID: newDup1ID, Amount: decimal.RequireFromString("5.00"), Description: "Starbucks", TransactionDate: overlapDay},
+			{FinanceKitTransactionID: newDup2ID, Amount: decimal.RequireFromString("5.00"), Description: "Starbucks", TransactionDate: overlapDay},
+		},
+	}
+
+	require.NoError(t, action.Perform(ctx, writer))
+	assert.Equal(t, int32(1), action.Inserted)
+	assert.Equal(t, int32(1), action.Updated)
+	assert.Equal(t, int32(0), action.Deleted)
+	assert.Equal(t, int32(4), action.Unchanged)
+	mockFK.AssertExpectations(t)
+	mockTxn.AssertExpectations(t)
+	mockSync.AssertExpectations(t)
+}
+
+func TestFinanceKitSync_TakeOverReconcileKeepsPreCutoverRows(t *testing.T) {
+	ctx := context.Background()
+	writer := storage.NewWriterForTest()
+	mockFK := writer.FinanceKit.(*storage.MockIFinanceKitWriter)
+	mockTxn := writer.Transaction.(*storage.MockITransactionWriter)
+	mockSync := writer.Sync.(*storage.MockISyncWriter)
+
+	fkAccountID := uuid.Must(uuid.NewV4())
+	accountID := uuid.Must(uuid.NewV4())
+	keyID := uuid.Must(uuid.NewV4())
+	cutoff := time.Date(2026, 5, 6, 0, 0, 0, 0, time.UTC)
+
+	preCutoverFKID := uuid.Must(uuid.NewV4())
+	preCutoverTxID := uuid.Must(uuid.NewV4())
+	postCutoverPresentFKID := uuid.Must(uuid.NewV4())
+	postCutoverPresentTxID := uuid.Must(uuid.NewV4())
+	postCutoverOrphanFKID := uuid.Must(uuid.NewV4())
+	postCutoverOrphanTxID := uuid.Must(uuid.NewV4())
+
+	mockFK.On("FindAccountLinkForUpdate", ctx, fkAccountID).Return(&fkstore.AccountLink{
+		FinanceKitAccountID: fkAccountID,
+		AccountID:           accountID,
+		APIKeyID:            keyID,
+		SyncVersion:         3,
+		NeedsReconcile:      true,
+		SyncCutoffDate:      &cutoff,
+	}, nil)
+	mockFK.On("ListTransactionLinksByAccountID", ctx, accountID).Return([]*fkstore.TransactionLink{
+		{FinanceKitTransactionID: preCutoverFKID, TransactionID: preCutoverTxID, AccountID: accountID},
+		{FinanceKitTransactionID: postCutoverPresentFKID, TransactionID: postCutoverPresentTxID, AccountID: accountID},
+		{FinanceKitTransactionID: postCutoverOrphanFKID, TransactionID: postCutoverOrphanTxID, AccountID: accountID},
+	}, nil)
+	mockTxn.On("FindByIDs", ctx, mock.MatchedBy(func(ids []uuid.UUID) bool {
+		return len(ids) == 3
+	})).Return(map[uuid.UUID]*transaction.Transaction{
+		preCutoverTxID:         {ID: preCutoverTxID, TransactionDate: cutoff.Add(-30 * 24 * time.Hour)},
+		postCutoverPresentTxID: {ID: postCutoverPresentTxID, TransactionDate: cutoff.Add(2 * 24 * time.Hour)},
+		postCutoverOrphanTxID:  {ID: postCutoverOrphanTxID, TransactionDate: cutoff.Add(3 * 24 * time.Hour)},
+	}, nil)
+	mockTxn.On("Delete", ctx, postCutoverOrphanTxID).Return(&transaction.Transaction{ID: postCutoverOrphanTxID}, nil)
+	mockFK.On("DeleteTransactionLink", ctx, postCutoverOrphanFKID).Return(nil)
+	mockSync.On("TouchLastSyncedAt", ctx, accountID).Return(nil)
+	mockFK.On("AdvanceAccountSyncState", ctx, fkAccountID, []byte(nil), true).Return(int64(4), nil)
+
+	action := &FinanceKitSync{
+		FinanceKitAccountID:   fkAccountID,
+		APIKeyID:              keyID,
+		Reconcile:             true,
+		PresentTransactionIDs: []uuid.UUID{postCutoverPresentFKID},
+	}
+
+	require.NoError(t, action.Perform(ctx, writer))
+	assert.Equal(t, int32(1), action.Deleted)
+	assert.Equal(t, int64(4), action.SyncVersion)
 	mockFK.AssertExpectations(t)
 	mockTxn.AssertExpectations(t)
 	mockSync.AssertExpectations(t)
