@@ -1,27 +1,22 @@
 package planner
 
-func planTransactions(plan *SyncPlan, in PlanInput, deleted map[string]struct{}) {
-	for _, tx := range dedupeTransactions(in.Transactions) {
-		existing, linked := in.Existing[tx.ExternalID]
+func (r *planRun) applyTransactions() {
+	for _, tx := range dedupeTransactions(r.in.Transactions) {
+		existing, linked := r.in.Existing[tx.ExternalID]
 
 		if tx.Rejected {
 			if linked {
-				plan.Deletes = append(plan.Deletes, DeleteOp{
-					ExternalID:    tx.ExternalID,
-					TransactionID: existing.TransactionID,
-				})
-				deleted[tx.ExternalID] = struct{}{}
-				plan.Counts.Deleted++
+				r.recordDelete(tx.ExternalID, existing.TransactionID)
 			}
 			continue
 		}
 
 		if linked {
 			if transactionsEqual(existing, tx) {
-				plan.Counts.Unchanged++
+				r.plan.Counts.Unchanged++
 				continue
 			}
-			plan.Updates = append(plan.Updates, UpdateOp{
+			r.plan.Updates = append(r.plan.Updates, UpdateOp{
 				ExternalID:    tx.ExternalID,
 				TransactionID: existing.TransactionID,
 				Amount:        tx.Amount,
@@ -30,16 +25,16 @@ func planTransactions(plan *SyncPlan, in PlanInput, deleted map[string]struct{})
 				Date:          tx.Date,
 				Pending:       tx.Pending,
 			})
-			plan.Counts.Updated++
+			r.plan.Counts.Updated++
 			continue
 		}
 
-		if in.SyncCutoffDate != nil && !tx.Pending && tx.Date.Before(*in.SyncCutoffDate) {
-			plan.Counts.Unchanged++
+		if r.in.SyncCutoffDate != nil && !tx.Pending && tx.Date.Before(*r.in.SyncCutoffDate) {
+			r.plan.Counts.Unchanged++
 			continue
 		}
 
-		plan.Inserts = append(plan.Inserts, InsertOp{
+		r.plan.Inserts = append(r.plan.Inserts, InsertOp{
 			ExternalID:   tx.ExternalID,
 			Amount:       tx.Amount,
 			Name:         tx.Name,
@@ -47,7 +42,7 @@ func planTransactions(plan *SyncPlan, in PlanInput, deleted map[string]struct{})
 			Date:         tx.Date,
 			Pending:      tx.Pending,
 		})
-		plan.Counts.Inserted++
+		r.plan.Counts.Inserted++
 	}
 }
 

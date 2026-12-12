@@ -1,28 +1,22 @@
 package planner
 
-import (
-	"time"
-
-	"github.com/shopspring/decimal"
-)
-
-func planBalance(bal *BalanceInput, existingAsOf *time.Time) *BalanceOp {
-	if bal == nil {
-		return nil
+func (r *planRun) applyBalance() {
+	if r.in.Balance == nil {
+		return
 	}
-	if existingAsOf != nil && bal.AsOf.Before(*existingAsOf) {
-		return nil
+	if r.in.ExistingBalanceAsOf != nil && r.in.Balance.AsOf.Before(*r.in.ExistingBalanceAsOf) {
+		return
 	}
-	return &BalanceOp{
-		Amount: bal.Amount,
-		AsOf:   bal.AsOf,
+	r.plan.Balance = &BalanceOp{
+		Amount: r.in.Balance.Amount,
+		AsOf:   r.in.Balance.AsOf,
 	}
 }
 
-func planCreditLimit(limit *decimal.Decimal) *decimal.Decimal {
-	if limit == nil {
-		return nil
+func (r *planRun) applyCreditLimit() {
+	if r.in.CreditLimit == nil {
+		return
 	}
-	v := *limit
-	return &v
+	v := *r.in.CreditLimit
+	r.plan.CreditLimit = &v
 }

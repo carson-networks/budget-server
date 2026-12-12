@@ -344,7 +344,7 @@ func TestPlanTransactions(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Plan(tc.in)
+			got := New().Plan(tc.in)
 			assert.Equal(t, tc.want, got)
 		})
 	}
@@ -440,7 +440,7 @@ func TestPlanDeletesAndReconcile(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Plan(tc.in)
+			got := New().Plan(tc.in)
 			assert.Equal(t, tc.want, got)
 		})
 	}
@@ -532,7 +532,7 @@ func TestPlanBalanceAndCreditLimit(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Plan(tc.in)
+			got := New().Plan(tc.in)
 			assert.Equal(t, tc.want, got)
 			if tc.in.CreditLimit != nil {
 				require.NotNil(t, got.CreditLimit)
@@ -615,7 +615,7 @@ func TestPlanDeduplication(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Plan(tc.in)
+			got := New().Plan(tc.in)
 			assert.Equal(t, tc.want, got)
 		})
 	}
