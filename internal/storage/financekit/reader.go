@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/psql"
 	"github.com/stephenafamo/bob/dialect/psql/sm"
 
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
@@ -60,6 +62,10 @@ func bobAccountLinkToModel(row *bobgen.FinancekitAccountLink) *AccountLink {
 	if v, ok := row.TransactionToken.Get(); ok {
 		token = v
 	}
+	var syncCutoffDate *time.Time
+	if v, ok := row.SyncCutoffDate.Get(); ok {
+		syncCutoffDate = &v
+	}
 	return &AccountLink{
 		FinanceKitAccountID: row.FinancekitAccountID,
 		AccountID:           row.AccountID,
@@ -68,6 +74,7 @@ func bobAccountLinkToModel(row *bobgen.FinancekitAccountLink) *AccountLink {
 		TransactionToken:    token,
 		SyncVersion:         row.SyncVersion,
 		NeedsReconcile:      row.NeedsReconcile,
+		SyncCutoffDate:      syncCutoffDate,
 	}
 }
 
@@ -110,7 +117,35 @@ func (r *Reader) FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs
 	return out, nil
 }
 
+func (r *Reader) ListUnclaimedTransactionLinks(ctx context.Context, accountID, ownerFinanceKitAccountID uuid.UUID, cutoff time.Time) ([]*TransactionLink, error) {
+	rows, err := bobgen.FinancekitTransactionLinks.Query(
+		bobgen.SelectJoins.FinancekitTransactionLinks.InnerJoin.Transaction,
+		bobgen.SelectWhere.FinancekitTransactionLinks.AccountID.EQ(accountID),
+		sm.Where(psql.Or(
+			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.IsNull(),
+			bobgen.FinancekitTransactionLinks.Columns.FinancekitAccountID.NE(psql.Arg(ownerFinanceKitAccountID)),
+		)),
+		sm.Where(psql.Or(
+			bobgen.Transactions.Columns.TransactionDate.GTE(psql.Arg(cutoff)),
+			bobgen.Transactions.Columns.Pending.EQ(psql.Arg(true)),
+		)),
+		sm.OrderBy(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID).Asc(),
+	).All(ctx, r.exec)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*TransactionLink, len(rows))
+	for i, row := range rows {
+		out[i] = bobTransactionLinkToModel(row)
+	}
+	return out, nil
+}
+
 func bobTransactionLinkToModel(row *bobgen.FinancekitTransactionLink) *TransactionLink {
+	var fkAccountID *uuid.UUID
+	if v, ok := row.FinancekitAccountID.Get(); ok {
+		fkAccountID = &v
+	}
 	var mcc *int32
 	if v, ok := row.MerchantCategoryCode.Get(); ok {
 		mcc = &v
@@ -119,6 +154,7 @@ func bobTransactionLinkToModel(row *bobgen.FinancekitTransactionLink) *Transacti
 		FinanceKitTransactionID: row.FinancekitTransactionID,
 		TransactionID:           row.TransactionID,
 		AccountID:               row.AccountID,
+		FinanceKitAccountID:     fkAccountID,
 		MerchantCategoryCode:    mcc,
 		CreatedAt:               row.CreatedAt,
 		UpdatedAt:               row.UpdatedAt,

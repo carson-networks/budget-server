@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/gofrs/uuid/v5"
 	"github.com/shopspring/decimal"
@@ -14,6 +15,8 @@ import (
 	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 )
+
+const takeOverOverlapWindow = 14 * 24 * time.Hour
 
 var (
 	ErrNotFinanceKitAccount           = errors.New("account is not a FinanceKit account")
@@ -157,11 +160,17 @@ func (a *FinanceKitLinkAccount) linkExisting(ctx context.Context, writer *storag
 			return err
 		}
 	}
+	var syncCutoffDate *time.Time
+	if syncRow.LastSyncedAt != nil {
+		cutoff := syncRow.LastSyncedAt.Add(-takeOverOverlapWindow)
+		syncCutoffDate = &cutoff
+	}
 	if err := writer.FinanceKit.CreateAccountLink(ctx, &fkstore.AccountLink{
 		FinanceKitAccountID: a.FinanceKitAccountID,
 		AccountID:           a.ExistingAccountID,
 		APIKeyID:            a.APIKeyID,
 		InstitutionName:     institutionName,
+		SyncCutoffDate:      syncCutoffDate,
 	}); err != nil {
 		return err
 	}

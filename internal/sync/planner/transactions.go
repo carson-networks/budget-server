@@ -1,5 +1,7 @@
 package planner
 
+import "time"
+
 func (p *SyncPlanner) applyTransactions() {
 	for _, tx := range dedupeTransactions(p.in.Transactions) {
 		existing, linked := p.in.Existing[tx.ExternalID]
@@ -29,9 +31,46 @@ func (p *SyncPlanner) applyTransactions() {
 			continue
 		}
 
+		if cand, ok := p.claimUnclaimed(tx.Transaction); ok {
+			p.plan.Rekeys = append(p.plan.Rekeys, RekeyOp{
+				OldExternalID: cand.ExternalID,
+				NewExternalID: tx.ExternalID,
+				TransactionID: cand.TransactionID,
+			})
+			if transactionsEqual(cand.Transaction, tx.Transaction) {
+				p.plan.Counts.Unchanged++
+			} else {
+				p.plan.Updates = append(p.plan.Updates, LinkedTransaction{
+					Transaction:   tx.Transaction,
+					TransactionID: cand.TransactionID,
+				})
+				p.plan.Counts.Updated++
+			}
+			continue
+		}
+
 		p.plan.Inserts = append(p.plan.Inserts, tx.Transaction)
 		p.plan.Counts.Inserted++
 	}
+}
+
+func (p *SyncPlanner) claimUnclaimed(tx Transaction) (LinkedTransaction, bool) {
+	for _, cand := range p.in.Unclaimed {
+		if _, used := p.rekeyed[cand.ExternalID]; used {
+			continue
+		}
+		if cand.Amount.Equal(tx.Amount) && sameCalendarDate(cand.Date, tx.Date) && cand.Name == tx.Name {
+			p.rekeyed[cand.ExternalID] = struct{}{}
+			return cand, true
+		}
+	}
+	return LinkedTransaction{}, false
+}
+
+func sameCalendarDate(a, b time.Time) bool {
+	ay, am, ad := a.UTC().Date()
+	by, bm, bd := b.UTC().Date()
+	return ay == by && am == bm && ad == bd
 }
 
 // dedupeTransactions collapses duplicate ExternalIDs using last-write-wins in first-seen order.

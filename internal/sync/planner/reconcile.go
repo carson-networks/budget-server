@@ -10,6 +10,9 @@ func (p *SyncPlanner) applyDeletedIDs() {
 		if _, already := p.deleted[id]; already {
 			continue
 		}
+		if _, rekeyed := p.rekeyed[id]; rekeyed {
+			continue
+		}
 		existing, ok := p.in.Existing[id]
 		if !ok {
 			continue
@@ -28,6 +31,9 @@ func (p *SyncPlanner) applyReconcile() {
 	}
 	for _, id := range slices.Sorted(maps.Keys(p.in.Existing)) {
 		if _, already := p.deleted[id]; already {
+			continue
+		}
+		if _, rekeyed := p.rekeyed[id]; rekeyed {
 			continue
 		}
 		if _, ok := present[id]; ok {

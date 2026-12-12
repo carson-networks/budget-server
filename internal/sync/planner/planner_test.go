@@ -653,3 +653,173 @@ func TestPlanDeduplication(t *testing.T) {
 		})
 	}
 }
+
+func TestPlanOverlapRekey(t *testing.T) {
+	txID1 := uuid.Must(uuid.NewV4())
+	txID2 := uuid.Must(uuid.NewV4())
+	cutoff := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	overlapDay := time.Date(2026, 5, 10, 14, 0, 0, 0, time.UTC)
+	sameDayLater := time.Date(2026, 5, 10, 18, 30, 0, 0, time.UTC)
+	beforeCutoff := time.Date(2026, 4, 20, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name string
+		in   PlanInput
+		want SyncPlan
+	}{
+		{
+			name: "re-keys matching booked overlap transaction without updating row",
+			in: PlanInput{
+				SyncCutoffDate: timePtr(cutoff),
+				Unclaimed: []LinkedTransaction{
+					{
+						Transaction:   Transaction{ExternalID: "old-1", Amount: decimal.RequireFromString("-15.00"), Name: "Coffee", Date: overlapDay},
+						TransactionID: txID1,
+					},
+				},
+				Transactions: []IncomingTransaction{
+					{Transaction: Transaction{ExternalID: "new-1", Amount: decimal.RequireFromString("-15.00"), Name: "Coffee", Date: overlapDay}},
+				},
+			},
+			want: SyncPlan{
+				Rekeys: []RekeyOp{
+					{OldExternalID: "old-1", NewExternalID: "new-1", TransactionID: txID1},
+				},
+				Counts: Counts{Unchanged: 1},
+			},
+		},
+		{
+			name: "pending to booked across take-over re-keys and updates in place",
+			in: PlanInput{
+				SyncCutoffDate: timePtr(cutoff),
+				Unclaimed: []LinkedTransaction{
+					{
+						Transaction:   Transaction{ExternalID: "old-p", Amount: decimal.RequireFromString("-25.00"), Name: "Dinner", Date: overlapDay, Pending: true},
+						TransactionID: txID1,
+					},
+				},
+				Transactions: []IncomingTransaction{
+					{Transaction: Transaction{ExternalID: "new-b", Amount: decimal.RequireFromString("-25.00"), Name: "Dinner", Date: sameDayLater, Pending: false}},
+				},
+			},
+			want: SyncPlan{
+				Rekeys: []RekeyOp{
+					{OldExternalID: "old-p", NewExternalID: "new-b", TransactionID: txID1},
+				},
+				Updates: []LinkedTransaction{
+					{
+						Transaction:   Transaction{ExternalID: "new-b", Amount: decimal.RequireFromString("-25.00"), Name: "Dinner", Date: sameDayLater, Pending: false},
+						TransactionID: txID1,
+					},
+				},
+				Counts: Counts{Updated: 1},
+			},
+		},
+		{
+			name: "two identical charges on same day claim distinct unclaimed links",
+			in: PlanInput{
+				SyncCutoffDate: timePtr(cutoff),
+				Unclaimed: []LinkedTransaction{
+					{Transaction: Transaction{ExternalID: "old-1", Amount: decimal.RequireFromString("-5.00"), Name: "Starbucks", Date: overlapDay}, TransactionID: txID1},
+					{Transaction: Transaction{ExternalID: "old-2", Amount: decimal.RequireFromString("-5.00"), Name: "Starbucks", Date: overlapDay}, TransactionID: txID2},
+				},
+				Transactions: []IncomingTransaction{
+					{Transaction: Transaction{ExternalID: "new-1", Amount: decimal.RequireFromString("-5.00"), Name: "Starbucks", Date: overlapDay}},
+					{Transaction: Transaction{ExternalID: "new-2", Amount: decimal.RequireFromString("-5.00"), Name: "Starbucks", Date: overlapDay}},
+				},
+			},
+			want: SyncPlan{
+				Rekeys: []RekeyOp{
+					{OldExternalID: "old-1", NewExternalID: "new-1", TransactionID: txID1},
+					{OldExternalID: "old-2", NewExternalID: "new-2", TransactionID: txID2},
+				},
+				Counts: Counts{Unchanged: 2},
+			},
+		},
+		{
+			name: "second identical charge inserts when only one unclaimed link exists",
+			in: PlanInput{
+				SyncCutoffDate: timePtr(cutoff),
+				Unclaimed: []LinkedTransaction{
+					{Transaction: Transaction{ExternalID: "old-1", Amount: decimal.RequireFromString("-5.00"), Name: "Starbucks", Date: overlapDay}, TransactionID: txID1},
+				},
+				Transactions: []IncomingTransaction{
+					{Transaction: Transaction{ExternalID: "new-1", Amount: decimal.RequireFromString("-5.00"), Name: "Starbucks", Date: overlapDay}},
+					{Transaction: Transaction{ExternalID: "new-2", Amount: decimal.RequireFromString("-5.00"), Name: "Starbucks", Date: overlapDay}},
+				},
+			},
+			want: SyncPlan{
+				Rekeys: []RekeyOp{
+					{OldExternalID: "old-1", NewExternalID: "new-1", TransactionID: txID1},
+				},
+				Inserts: []Transaction{
+					{ExternalID: "new-2", Amount: decimal.RequireFromString("-5.00"), Name: "Starbucks", Date: overlapDay},
+				},
+				Counts: Counts{Inserted: 1, Unchanged: 1},
+			},
+		},
+		{
+			name: "pre-cutover booked transaction is skipped without re-keying",
+			in: PlanInput{
+				SyncCutoffDate: timePtr(cutoff),
+				Unclaimed: []LinkedTransaction{
+					{Transaction: Transaction{ExternalID: "old-1", Amount: decimal.RequireFromString("-10.00"), Name: "Old", Date: beforeCutoff}, TransactionID: txID1},
+				},
+				Transactions: []IncomingTransaction{
+					{Transaction: Transaction{ExternalID: "new-1", Amount: decimal.RequireFromString("-10.00"), Name: "Old", Date: beforeCutoff}},
+				},
+			},
+			want: SyncPlan{
+				Counts: Counts{Unchanged: 1},
+			},
+		},
+		{
+			name: "non-matching date inserts new transaction instead of re-keying",
+			in: PlanInput{
+				SyncCutoffDate: timePtr(cutoff),
+				Unclaimed: []LinkedTransaction{
+					{Transaction: Transaction{ExternalID: "old-1", Amount: decimal.RequireFromString("-15.00"), Name: "Coffee", Date: overlapDay.Add(-24 * time.Hour)}, TransactionID: txID1},
+				},
+				Transactions: []IncomingTransaction{
+					{Transaction: Transaction{ExternalID: "new-1", Amount: decimal.RequireFromString("-15.00"), Name: "Coffee", Date: overlapDay}},
+				},
+			},
+			want: SyncPlan{
+				Inserts: []Transaction{
+					{ExternalID: "new-1", Amount: decimal.RequireFromString("-15.00"), Name: "Coffee", Date: overlapDay},
+				},
+				Counts: Counts{Inserted: 1},
+			},
+		},
+		{
+			name: "re-keyed link is not deleted by reconcile in the same batch",
+			in: PlanInput{
+				SyncCutoffDate: timePtr(cutoff),
+				Reconcile:      true,
+				PresentIDs:     []string{"new-1"},
+				Existing: map[string]LinkedTransaction{
+					"old-1": {Transaction: Transaction{ExternalID: "old-1", Amount: decimal.RequireFromString("-15.00"), Name: "Coffee", Date: overlapDay}, TransactionID: txID1},
+				},
+				Unclaimed: []LinkedTransaction{
+					{Transaction: Transaction{ExternalID: "old-1", Amount: decimal.RequireFromString("-15.00"), Name: "Coffee", Date: overlapDay}, TransactionID: txID1},
+				},
+				Transactions: []IncomingTransaction{
+					{Transaction: Transaction{ExternalID: "new-1", Amount: decimal.RequireFromString("-15.00"), Name: "Coffee", Date: overlapDay}},
+				},
+			},
+			want: SyncPlan{
+				Rekeys: []RekeyOp{
+					{OldExternalID: "old-1", NewExternalID: "new-1", TransactionID: txID1},
+				},
+				Counts: Counts{Unchanged: 1},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := New(tc.in).Plan()
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

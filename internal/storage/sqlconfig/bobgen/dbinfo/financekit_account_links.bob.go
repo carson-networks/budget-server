@@ -87,6 +87,15 @@ var FinancekitAccountLinks = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		SyncCutoffDate: column{
+			Name:      "sync_cutoff_date",
+			DBType:    "timestamp with time zone",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: financekitAccountLinkIndexes{
 		FinancekitAccountLinksPkey: index{
@@ -162,11 +171,12 @@ type financekitAccountLinkColumns struct {
 	TransactionToken    column
 	SyncVersion         column
 	NeedsReconcile      column
+	SyncCutoffDate      column
 }
 
 func (c financekitAccountLinkColumns) AsSlice() []column {
 	return []column{
-		c.FinancekitAccountID, c.AccountID, c.APIKeyID, c.InstitutionName, c.CreatedAt, c.TransactionToken, c.SyncVersion, c.NeedsReconcile,
+		c.FinancekitAccountID, c.AccountID, c.APIKeyID, c.InstitutionName, c.CreatedAt, c.TransactionToken, c.SyncVersion, c.NeedsReconcile, c.SyncCutoffDate,
 	}
 }
 

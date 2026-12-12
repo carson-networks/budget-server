@@ -35,6 +35,7 @@ func (w *Writer) CreateAccountLink(ctx context.Context, link *AccountLink) error
 		AccountID:           omit.From(link.AccountID),
 		APIKeyID:            omit.From(link.APIKeyID),
 		InstitutionName:     omit.From(link.InstitutionName),
+		SyncCutoffDate:      omitnull.FromPtr(link.SyncCutoffDate),
 	}
 	_, err := bobgen.FinancekitAccountLinks.Insert(setter).One(ctx, w.tx)
 	return err
@@ -105,9 +106,26 @@ func (w *Writer) CreateTransactionLink(ctx context.Context, link *TransactionLin
 		FinancekitTransactionID: omit.From(link.FinanceKitTransactionID),
 		TransactionID:           omit.From(link.TransactionID),
 		AccountID:               omit.From(link.AccountID),
+		FinancekitAccountID:     omitnull.FromPtr(link.FinanceKitAccountID),
 		MerchantCategoryCode:    omitnull.FromPtr(link.MerchantCategoryCode),
 	}
 	_, err := bobgen.FinancekitTransactionLinks.Insert(setter).One(ctx, w.tx)
+	return err
+}
+
+func (w *Writer) RekeyTransactionLink(ctx context.Context, oldFinanceKitTxnID, newFinanceKitTxnID, financeKitAccountID uuid.UUID, mcc *int32) error {
+	setter := bobgen.FinancekitTransactionLinkSetter{
+		FinancekitTransactionID: omit.From(newFinanceKitTxnID),
+		FinancekitAccountID:     omitnull.From(financeKitAccountID),
+	}
+	if mcc != nil {
+		setter.MerchantCategoryCode = omitnull.From(*mcc)
+	}
+	_, err := bobgen.FinancekitTransactionLinks.Update(
+		setter.UpdateMod(),
+		um.SetCol("updated_at").To(psql.Raw("NOW()")),
+		um.Where(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID.EQ(psql.Arg(oldFinanceKitTxnID))),
+	).Exec(ctx, w.tx)
 	return err
 }
 

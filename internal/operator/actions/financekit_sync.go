@@ -81,26 +81,29 @@ func (a *FinanceKitSync) Perform(ctx context.Context, writer *storage.Writer) er
 		return err
 	}
 
-	existing, err := a.loadExisting(ctx, writer, link.AccountID)
+	txns, mccByID := normalizeFinanceKitTransactions(a.Transactions)
+	existing, unclaimed, err := a.loadTransactions(ctx, writer, link, txns)
 	if err != nil {
 		return err
 	}
 
-	txns, mccByID := normalizeFinanceKitTransactions(a.Transactions)
 	planInput := planner.PlanInput{
-		Transactions: txns,
-		DeletedIDs:   uuidsToStrings(a.DeletedTransactionIDs),
-		Reconcile:    a.Reconcile,
-		PresentIDs:   uuidsToStrings(a.PresentTransactionIDs),
-		Balance:      balance,
-		CreditLimit:  a.CreditLimit,
-		Existing:     existing,
+		Transactions:   txns,
+		DeletedIDs:     uuidsToStrings(a.DeletedTransactionIDs),
+		Reconcile:      a.Reconcile,
+		PresentIDs:     uuidsToStrings(a.PresentTransactionIDs),
+		SyncCutoffDate: link.SyncCutoffDate,
+		Balance:        balance,
+		CreditLimit:    a.CreditLimit,
+		Existing:       existing,
+		Unclaimed:      unclaimed,
 	}
 
 	linkStore := &financeKitLinkStore{
-		writer:          writer,
-		accountID:       link.AccountID,
-		mccByExternalID: mccByID,
+		writer:              writer,
+		accountID:           link.AccountID,
+		financeKitAccountID: a.FinanceKitAccountID,
+		mccByExternalID:     mccByID,
 	}
 	plan, err := executor.New(writer, link.AccountID, linkStore).Run(ctx, planInput)
 	if err != nil {
@@ -162,34 +165,49 @@ func (a *FinanceKitSync) normalizeAccountInputs(ctx context.Context, writer *sto
 	return normalizeFinanceKitBalance(acc.Type, a.BalanceSnapshot), nil
 }
 
-func (a *FinanceKitSync) loadExisting(ctx context.Context, writer *storage.Writer, accountID uuid.UUID) (map[string]planner.LinkedTransaction, error) {
+func (a *FinanceKitSync) loadTransactions(
+	ctx context.Context,
+	writer *storage.Writer,
+	link *fkstore.AccountLink,
+	txns []planner.IncomingTransaction,
+) (map[string]planner.LinkedTransaction, []planner.LinkedTransaction, error) {
 	linksByID := make(map[uuid.UUID]*fkstore.TransactionLink)
 
 	batchIDs := a.collectBatchIDs()
 	if len(batchIDs) > 0 {
 		found, err := writer.FinanceKit.FindTransactionLinksByIDs(ctx, batchIDs)
 		if err != nil {
-			return nil, fmt.Errorf("finding existing transaction links: %w", err)
+			return nil, nil, fmt.Errorf("finding existing transaction links: %w", err)
 		}
 		for id, txLink := range found {
-			if txLink.AccountID != accountID {
-				return nil, fmt.Errorf("transaction %s belongs to another account", id)
+			if txLink.AccountID != link.AccountID {
+				return nil, nil, fmt.Errorf("transaction %s belongs to another account", id)
 			}
 			linksByID[id] = txLink
 		}
 	}
 
 	if a.Reconcile {
-		accountLinks, err := writer.FinanceKit.ListTransactionLinksByAccountID(ctx, accountID)
+		accountLinks, err := writer.FinanceKit.ListTransactionLinksByAccountID(ctx, link.AccountID)
 		if err != nil {
-			return nil, fmt.Errorf("listing transaction links for reconcile: %w", err)
+			return nil, nil, fmt.Errorf("listing transaction links for reconcile: %w", err)
 		}
 		for _, txLink := range accountLinks {
 			linksByID[txLink.FinanceKitTransactionID] = txLink
 		}
 	}
 
-	// Only load full transaction rows for linked non-rejected incoming items that need field diffing.
+	var unclaimedLinks []*fkstore.TransactionLink
+	if link.SyncCutoffDate != nil && hasRekeyCandidates(txns, linksByID, *link.SyncCutoffDate) {
+		var err error
+		unclaimedLinks, err = writer.FinanceKit.ListUnclaimedTransactionLinks(ctx, link.AccountID, link.FinanceKitAccountID, *link.SyncCutoffDate)
+		if err != nil {
+			return nil, nil, fmt.Errorf("listing unclaimed transaction links: %w", err)
+		}
+	}
+
+	// Load full transaction rows for linked incoming items, cutoff-scoped reconcile links, and unclaimed re-key candidates.
+	loadAllLinks := a.Reconcile && link.SyncCutoffDate != nil
 	needsRow := make(map[uuid.UUID]struct{}, len(a.Transactions))
 	for _, item := range a.Transactions {
 		if !item.Rejected {
@@ -197,42 +215,92 @@ func (a *FinanceKitSync) loadExisting(ctx context.Context, writer *storage.Write
 		}
 	}
 
-	txIDs := make([]uuid.UUID, 0, len(linksByID))
-	for id, txLink := range linksByID {
-		if _, load := needsRow[id]; load {
-			txIDs = append(txIDs, txLink.TransactionID)
+	txIDSet := make(map[uuid.UUID]struct{}, len(linksByID)+len(unclaimedLinks))
+	txIDs := make([]uuid.UUID, 0, len(linksByID)+len(unclaimedLinks))
+	addTxID := func(id uuid.UUID) {
+		if _, seen := txIDSet[id]; !seen {
+			txIDSet[id] = struct{}{}
+			txIDs = append(txIDs, id)
 		}
 	}
+	for id, txLink := range linksByID {
+		if _, load := needsRow[id]; load || loadAllLinks {
+			addTxID(txLink.TransactionID)
+		}
+	}
+	for _, txLink := range unclaimedLinks {
+		addTxID(txLink.TransactionID)
+	}
+
 	var rowsByID map[uuid.UUID]*transaction.Transaction
 	if len(txIDs) > 0 {
 		var err error
 		rowsByID, err = writer.Transaction.FindByIDs(ctx, txIDs)
 		if err != nil {
-			return nil, fmt.Errorf("finding transactions for update: %w", err)
+			return nil, nil, fmt.Errorf("finding transactions for update: %w", err)
 		}
 	}
 
 	existing := make(map[string]planner.LinkedTransaction, len(linksByID))
 	for id, txLink := range linksByID {
-		extID := id.String()
 		entry := planner.LinkedTransaction{
-			ExternalID:    extID,
+			Transaction:   planner.Transaction{ExternalID: id.String()},
 			TransactionID: txLink.TransactionID,
 		}
-		if _, load := needsRow[id]; load {
+		if _, load := needsRow[id]; load || loadAllLinks {
 			row, ok := rowsByID[txLink.TransactionID]
 			if !ok {
-				return nil, fmt.Errorf("transaction %s not found", txLink.TransactionID)
+				return nil, nil, fmt.Errorf("transaction %s not found", txLink.TransactionID)
 			}
-			entry.Amount = row.Amount
-			entry.Name = row.TransactionName
-			entry.MerchantName = row.MerchantName
-			entry.Date = row.TransactionDate
-			entry.Pending = row.Pending
+			fillLinkedTransaction(&entry, row)
 		}
-		existing[extID] = entry
+		existing[entry.ExternalID] = entry
 	}
-	return existing, nil
+
+	var unclaimed []planner.LinkedTransaction
+	if len(unclaimedLinks) > 0 {
+		unclaimed = make([]planner.LinkedTransaction, 0, len(unclaimedLinks))
+		for _, txLink := range unclaimedLinks {
+			row, ok := rowsByID[txLink.TransactionID]
+			if !ok {
+				return nil, nil, fmt.Errorf("transaction %s not found", txLink.TransactionID)
+			}
+			entry := planner.LinkedTransaction{
+				Transaction:   planner.Transaction{ExternalID: txLink.FinanceKitTransactionID.String()},
+				TransactionID: txLink.TransactionID,
+			}
+			fillLinkedTransaction(&entry, row)
+			unclaimed = append(unclaimed, entry)
+		}
+	}
+	return existing, unclaimed, nil
+}
+
+func hasRekeyCandidates(txns []planner.IncomingTransaction, linksByID map[uuid.UUID]*fkstore.TransactionLink, cutoff time.Time) bool {
+	for _, tx := range txns {
+		if tx.Rejected {
+			continue
+		}
+		id, err := uuid.FromString(tx.ExternalID)
+		if err != nil {
+			continue
+		}
+		if _, linked := linksByID[id]; linked {
+			continue
+		}
+		if tx.Pending || !tx.Date.Before(cutoff) {
+			return true
+		}
+	}
+	return false
+}
+
+func fillLinkedTransaction(entry *planner.LinkedTransaction, row *transaction.Transaction) {
+	entry.Amount = row.Amount
+	entry.Name = row.TransactionName
+	entry.MerchantName = row.MerchantName
+	entry.Date = row.TransactionDate
+	entry.Pending = row.Pending
 }
 
 func (a *FinanceKitSync) collectBatchIDs() []uuid.UUID {
@@ -254,9 +322,10 @@ func (a *FinanceKitSync) collectBatchIDs() []uuid.UUID {
 }
 
 type financeKitLinkStore struct {
-	writer          *storage.Writer
-	accountID       uuid.UUID
-	mccByExternalID map[string]*int32
+	writer              *storage.Writer
+	accountID           uuid.UUID
+	financeKitAccountID uuid.UUID
+	mccByExternalID     map[string]*int32
 }
 
 func (s *financeKitLinkStore) CreateLink(ctx context.Context, externalID string, transactionID uuid.UUID) error {
@@ -264,12 +333,26 @@ func (s *financeKitLinkStore) CreateLink(ctx context.Context, externalID string,
 	if err != nil {
 		return fmt.Errorf("parsing financekit transaction id %q: %w", externalID, err)
 	}
+	fkAccountID := s.financeKitAccountID
 	return s.writer.FinanceKit.CreateTransactionLink(ctx, &fkstore.TransactionLink{
 		FinanceKitTransactionID: fkTxnID,
 		TransactionID:           transactionID,
 		AccountID:               s.accountID,
+		FinanceKitAccountID:     &fkAccountID,
 		MerchantCategoryCode:    s.mccByExternalID[externalID],
 	})
+}
+
+func (s *financeKitLinkStore) RekeyLink(ctx context.Context, oldExternalID, newExternalID string) error {
+	oldID, err := uuid.FromString(oldExternalID)
+	if err != nil {
+		return fmt.Errorf("parsing old financekit transaction id %q: %w", oldExternalID, err)
+	}
+	newID, err := uuid.FromString(newExternalID)
+	if err != nil {
+		return fmt.Errorf("parsing new financekit transaction id %q: %w", newExternalID, err)
+	}
+	return s.writer.FinanceKit.RekeyTransactionLink(ctx, oldID, newID, s.financeKitAccountID, s.mccByExternalID[newExternalID])
 }
 
 func (s *financeKitLinkStore) TouchLink(ctx context.Context, externalID string) error {
