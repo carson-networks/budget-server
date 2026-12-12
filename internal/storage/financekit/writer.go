@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/aarondl/opt/null"
 	"github.com/aarondl/opt/omit"
@@ -35,18 +36,57 @@ func (w *Writer) CreateAccountLink(ctx context.Context, link *AccountLink) error
 		AccountID:           omit.From(link.AccountID),
 		APIKeyID:            omit.From(link.APIKeyID),
 		InstitutionName:     omit.From(link.InstitutionName),
+		NeedsReconcile:      omit.From(link.NeedsReconcile),
+		SyncCutoffDate:      omitnull.FromPtr(link.SyncCutoffDate),
+		IsOwner:             omit.From(!link.Inactive),
+		PendingInitialSync:  omit.From(link.PendingInitialSync),
 	}
 	_, err := bobgen.FinancekitAccountLinks.Insert(setter).One(ctx, w.tx)
 	return err
 }
 
-func (w *Writer) ReassignAccountOwner(ctx context.Context, accountID uuid.UUID, newAPIKeyID uuid.UUID) error {
+func (w *Writer) DeactivateAccountLinks(ctx context.Context, accountID uuid.UUID) error {
+	setter := bobgen.FinancekitAccountLinkSetter{
+		IsOwner: omit.From(false),
+	}
+	_, err := bobgen.FinancekitAccountLinks.Update(
+		setter.UpdateMod(),
+		um.Where(bobgen.FinancekitAccountLinks.Columns.AccountID.EQ(psql.Arg(accountID))),
+		um.Where(bobgen.FinancekitAccountLinks.Columns.IsOwner.EQ(psql.Arg(true))),
+	).Exec(ctx, w.tx)
+	return err
+}
+
+func (w *Writer) UpdateAccountLinkOwner(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID) error {
 	setter := bobgen.FinancekitAccountLinkSetter{
 		APIKeyID: omit.From(newAPIKeyID),
 	}
 	_, err := bobgen.FinancekitAccountLinks.Update(
 		setter.UpdateMod(),
-		um.Where(bobgen.FinancekitAccountLinks.Columns.AccountID.EQ(psql.Arg(accountID))),
+		um.Where(bobgen.FinancekitAccountLinks.Columns.FinancekitAccountID.EQ(psql.Arg(financeKitAccountID))),
+	).Exec(ctx, w.tx)
+	return err
+}
+
+func (w *Writer) ReactivateAccountLink(
+	ctx context.Context,
+	financeKitAccountID uuid.UUID,
+	newAPIKeyID uuid.UUID,
+	syncCutoffDate *time.Time,
+	needsReconcile bool,
+) error {
+	setter := bobgen.FinancekitAccountLinkSetter{
+		APIKeyID:           omit.From(newAPIKeyID),
+		IsOwner:            omit.From(true),
+		TransactionToken:   omitnull.FromNull(null.Val[[]byte]{}),
+		NeedsReconcile:     omit.From(needsReconcile),
+		SyncCutoffDate:     omitnull.FromPtr(syncCutoffDate),
+		PendingInitialSync: omit.From(syncCutoffDate == nil),
+	}
+	_, err := bobgen.FinancekitAccountLinks.Update(
+		setter.UpdateMod(),
+		um.SetCol("sync_version").To(psql.Raw("sync_version + 1")),
+		um.Where(bobgen.FinancekitAccountLinks.Columns.FinancekitAccountID.EQ(psql.Arg(financeKitAccountID))),
 	).Exec(ctx, w.tx)
 	return err
 }
@@ -81,13 +121,22 @@ func (w *Writer) ResetAccountSyncState(ctx context.Context, financeKitAccountID 
 	return row.SyncVersion, nil
 }
 
-func (w *Writer) AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error) {
+func (w *Writer) AdvanceAccountSyncState(
+	ctx context.Context,
+	financeKitAccountID uuid.UUID,
+	nextToken []byte,
+	clearNeedsReconcile bool,
+	clearPendingInitialSync bool,
+) (int64, error) {
 	setter := bobgen.FinancekitAccountLinkSetter{}
 	if nextToken != nil {
 		setter.TransactionToken = omitnull.From(nextToken)
 	}
 	if clearNeedsReconcile {
 		setter.NeedsReconcile = omit.From(false)
+	}
+	if clearPendingInitialSync {
+		setter.PendingInitialSync = omit.From(false)
 	}
 	row, err := bobgen.FinancekitAccountLinks.Update(
 		setter.UpdateMod(),
@@ -105,16 +154,51 @@ func (w *Writer) CreateTransactionLink(ctx context.Context, link *TransactionLin
 		FinancekitTransactionID: omit.From(link.FinanceKitTransactionID),
 		TransactionID:           omit.From(link.TransactionID),
 		AccountID:               omit.From(link.AccountID),
+		FinancekitAccountID:     omitnull.FromPtr(link.FinanceKitAccountID),
 		MerchantCategoryCode:    omitnull.FromPtr(link.MerchantCategoryCode),
+		WalletAmount:            omitnull.FromPtr(link.WalletAmount),
+		WalletTransactionName:   omitnull.FromPtr(link.WalletTransactionName),
+		WalletDescription:       omitnull.FromPtr(link.WalletDescription),
+		WalletTransactionDate:   omitnull.FromPtr(link.WalletTransactionDate),
 	}
 	_, err := bobgen.FinancekitTransactionLinks.Insert(setter).One(ctx, w.tx)
 	return err
 }
 
-func (w *Writer) TouchTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error {
+func (w *Writer) RekeyTransactionLink(
+	ctx context.Context,
+	oldFinanceKitTxnID uuid.UUID,
+	newLink *TransactionLink,
+) error {
+	setter := bobgen.FinancekitTransactionLinkSetter{
+		FinancekitTransactionID: omit.From(newLink.FinanceKitTransactionID),
+		FinancekitAccountID:     omitnull.FromPtr(newLink.FinanceKitAccountID),
+		MerchantCategoryCode:    omitnull.FromPtr(newLink.MerchantCategoryCode),
+		WalletAmount:            omitnull.FromPtr(newLink.WalletAmount),
+		WalletTransactionName:   omitnull.FromPtr(newLink.WalletTransactionName),
+		WalletDescription:       omitnull.FromPtr(newLink.WalletDescription),
+		WalletTransactionDate:   omitnull.FromPtr(newLink.WalletTransactionDate),
+	}
 	_, err := bobgen.FinancekitTransactionLinks.Update(
+		setter.UpdateMod(),
 		um.SetCol("updated_at").To(psql.Raw("NOW()")),
-		um.Where(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID.EQ(psql.Arg(financeKitTxnID))),
+		um.Where(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID.EQ(psql.Arg(oldFinanceKitTxnID))),
+	).Exec(ctx, w.tx)
+	return err
+}
+
+func (w *Writer) UpdateTransactionLink(ctx context.Context, link *TransactionLink) error {
+	setter := bobgen.FinancekitTransactionLinkSetter{
+		MerchantCategoryCode:  omitnull.FromPtr(link.MerchantCategoryCode),
+		WalletAmount:          omitnull.FromPtr(link.WalletAmount),
+		WalletTransactionName: omitnull.FromPtr(link.WalletTransactionName),
+		WalletDescription:     omitnull.FromPtr(link.WalletDescription),
+		WalletTransactionDate: omitnull.FromPtr(link.WalletTransactionDate),
+	}
+	_, err := bobgen.FinancekitTransactionLinks.Update(
+		setter.UpdateMod(),
+		um.SetCol("updated_at").To(psql.Raw("NOW()")),
+		um.Where(bobgen.FinancekitTransactionLinks.Columns.FinancekitTransactionID.EQ(psql.Arg(link.FinanceKitTransactionID))),
 	).Exec(ctx, w.tx)
 	return err
 }

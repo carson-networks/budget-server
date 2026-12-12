@@ -118,6 +118,54 @@ func TestBuildListAccountsResponse_ExcludesManualAndPlaidAndMapsOwnership(t *tes
 	assert.Empty(t, res.Accounts[2].GetSyncStates())
 }
 
+func TestBuildListAccountsResponse_MultiLinkIgnoresInactiveLinksForOwnershipAndSyncStates(t *testing.T) {
+	keyA := uuid.Must(uuid.NewV4())
+	keyB := uuid.Must(uuid.NewV4())
+	takenOverAccID := uuid.Must(uuid.NewV4())
+	unlinkedAccID := uuid.Must(uuid.NewV4())
+	oldFK1 := uuid.Must(uuid.NewV4())
+	activeFK1 := uuid.Must(uuid.NewV4())
+	retiredFK2 := uuid.Must(uuid.NewV4())
+	created := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
+
+	syncs := []*syncstore.Sync{
+		{AccountID: takenOverAccID, SyncType: syncstore.SyncType_FinanceKit},
+		{AccountID: unlinkedAccID, SyncType: syncstore.SyncType_FinanceKit},
+	}
+	accounts := []*storageaccount.Account{
+		{ID: takenOverAccID, Name: "Apple Card", Type: storageaccount.AccountTypeCreditCards, SubType: "apple_card", CreatedAt: created},
+		{ID: unlinkedAccID, Name: "Savings", Type: storageaccount.AccountTypeCash, SubType: "apple_savings", CreatedAt: created},
+	}
+	links := []*fkstore.AccountLink{
+		{FinanceKitAccountID: oldFK1, AccountID: takenOverAccID, APIKeyID: keyA, InstitutionName: "Apple", TransactionToken: []byte("old"), SyncVersion: 2, Inactive: true},
+		{FinanceKitAccountID: activeFK1, AccountID: takenOverAccID, APIKeyID: keyB, InstitutionName: "Apple", TransactionToken: []byte("new"), SyncVersion: 5, Inactive: false},
+		{FinanceKitAccountID: retiredFK2, AccountID: unlinkedAccID, APIKeyID: keyA, InstitutionName: "Apple", Inactive: true},
+	}
+	keys := []*apikeystore.APIKey{
+		{ID: keyA, Name: "Phone A"},
+		{ID: keyB, Name: "Phone B"},
+	}
+
+	resForB := buildListAccountsResponse(keyB, syncs, accounts, links, keys)
+	require.Len(t, resForB.Accounts, 2)
+	assert.Equal(t, []string{oldFK1.String(), activeFK1.String()}, resForB.Accounts[0].GetFinancekitAccountIds())
+	assert.Equal(t, "Phone B", resForB.Accounts[0].GetOwnerKeyName())
+	assert.True(t, resForB.Accounts[0].GetOwnedByCaller())
+	require.Len(t, resForB.Accounts[0].GetSyncStates(), 1)
+	assert.Equal(t, activeFK1.String(), resForB.Accounts[0].GetSyncStates()[0].GetFinancekitAccountId())
+
+	assert.Equal(t, "", resForB.Accounts[1].GetOwnerKeyName())
+	assert.False(t, resForB.Accounts[1].GetOwnedByCaller())
+	assert.Empty(t, resForB.Accounts[1].GetSyncStates())
+
+	resForA := buildListAccountsResponse(keyA, syncs, accounts, links, keys)
+	require.Len(t, resForA.Accounts, 2)
+	assert.Equal(t, "Phone B", resForA.Accounts[0].GetOwnerKeyName())
+	assert.False(t, resForA.Accounts[0].GetOwnedByCaller())
+	assert.Empty(t, resForA.Accounts[0].GetSyncStates())
+	assert.False(t, resForA.Accounts[1].GetOwnedByCaller())
+}
+
 func TestService_LinkAccount_ValidationErrors(t *testing.T) {
 	validFKID := uuid.Must(uuid.NewV4()).String()
 	ctx := authContext(uuid.Must(uuid.NewV4()), "Test iPhone")
@@ -426,7 +474,7 @@ func TestService_PushChanges_SuccessAndErrors(t *testing.T) {
 	txDate := timestamppb.New(time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC))
 
 	mockOp := &operator.MockIProcessor{}
-	mockOp.On("Process", mock.Anything, mock.MatchedBy(func(a *actions.FinanceKitAddTransactions) bool {
+	mockOp.On("Process", mock.Anything, mock.MatchedBy(func(a *actions.FinanceKitSync) bool {
 		return a.FinanceKitAccountID == fkID &&
 			a.APIKeyID == keyID &&
 			a.ExpectedSyncVersion != nil && *a.ExpectedSyncVersion == 2 &&
@@ -439,7 +487,7 @@ func TestService_PushChanges_SuccessAndErrors(t *testing.T) {
 			a.Transactions[0].MerchantName != nil && *a.Transactions[0].MerchantName == merchant &&
 			a.Transactions[0].MerchantCategoryCode != nil && *a.Transactions[0].MerchantCategoryCode == mcc
 	})).Run(func(args mock.Arguments) {
-		a := args.Get(1).(*actions.FinanceKitAddTransactions)
+		a := args.Get(1).(*actions.FinanceKitSync)
 		a.Inserted = 1
 		a.Updated = 2
 		a.Deleted = 3
@@ -474,19 +522,19 @@ func TestService_PushChanges_SuccessAndErrors(t *testing.T) {
 	assert.Equal(t, int32(0), res.GetUnchanged())
 	assert.Equal(t, int64(3), res.GetSyncVersion())
 
-	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitAddTransactions")).
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitSync")).
 		Return(actions.ErrFinanceKitLinkNotFound).Once()
 	_, err = svc.PushChanges(ctx, req)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
-	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitAddTransactions")).
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitSync")).
 		Return(&actions.AccountOwnedByAnotherKeyError{OwnerKeyName: "Phone A"}).Once()
 	_, err = svc.PushChanges(ctx, req)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 
-	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitAddTransactions")).
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitSync")).
 		Return(actions.ErrFinanceKitSyncVersionConflict).Once()
 	_, err = svc.PushChanges(ctx, req)
 	require.Error(t, err)
@@ -503,7 +551,7 @@ func TestService_PushChanges_PendingAndDeletedIDs(t *testing.T) {
 	txDate := timestamppb.New(time.Date(2026, 4, 1, 10, 0, 0, 0, time.UTC))
 
 	mockOp := &operator.MockIProcessor{}
-	mockOp.On("Process", mock.Anything, mock.MatchedBy(func(a *actions.FinanceKitAddTransactions) bool {
+	mockOp.On("Process", mock.Anything, mock.MatchedBy(func(a *actions.FinanceKitSync) bool {
 		return len(a.Transactions) == 2 &&
 			a.Transactions[0].FinanceKitTransactionID == authTxnID &&
 			a.Transactions[0].Pending &&
@@ -553,7 +601,7 @@ func TestService_PushChanges_BalanceSnapshotCreditLimitAndReconcile(t *testing.T
 	limitStr := "7500.00"
 
 	mockOp := &operator.MockIProcessor{}
-	mockOp.On("Process", mock.Anything, mock.MatchedBy(func(a *actions.FinanceKitAddTransactions) bool {
+	mockOp.On("Process", mock.Anything, mock.MatchedBy(func(a *actions.FinanceKitSync) bool {
 		return a.BalanceSnapshot != nil &&
 			a.BalanceSnapshot.Booked != nil &&
 			a.BalanceSnapshot.Booked.Amount.Equal(decimal.RequireFromString("250.00")) &&
@@ -582,7 +630,7 @@ func TestService_PushChanges_BalanceSnapshotCreditLimitAndReconcile(t *testing.T
 	})
 	require.NoError(t, err)
 
-	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitAddTransactions")).
+	mockOp.On("Process", mock.Anything, mock.AnythingOfType("*actions.FinanceKitSync")).
 		Return(actions.ErrFinanceKitCreditLimitOnCashAccount).Once()
 	_, err = svc.PushChanges(ctx, &financekit.PushChangesRequest{
 		FinancekitAccountId: fkID.String(),

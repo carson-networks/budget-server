@@ -64,14 +64,20 @@ type IFinanceKitWriter interface {
 	FindAccountLinkForUpdate(ctx context.Context, financeKitAccountID uuid.UUID) (*fkstore.AccountLink, error)
 	ListAccountLinksByAccountID(ctx context.Context, accountID uuid.UUID) ([]*fkstore.AccountLink, error)
 	CreateAccountLink(ctx context.Context, link *fkstore.AccountLink) error
-	ReassignAccountOwner(ctx context.Context, accountID uuid.UUID, newAPIKeyID uuid.UUID) error
+	DeactivateAccountLinks(ctx context.Context, accountID uuid.UUID) error
+	UpdateAccountLinkOwner(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID) error
+	ReactivateAccountLink(ctx context.Context, financeKitAccountID uuid.UUID, newAPIKeyID uuid.UUID, syncCutoffDate *time.Time, needsReconcile bool) error
 	ResetAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID) (int64, error)
-	AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool) (int64, error)
+	AdvanceAccountSyncState(ctx context.Context, financeKitAccountID uuid.UUID, nextToken []byte, clearNeedsReconcile bool, clearPendingInitialSync bool) (int64, error)
 	DeleteAccountLink(ctx context.Context, financeKitAccountID uuid.UUID) error
 	FindTransactionLinksByIDs(ctx context.Context, financeKitTxnIDs []uuid.UUID) (map[uuid.UUID]*fkstore.TransactionLink, error)
+	FindUnclaimedTransactionLink(ctx context.Context, accountID uuid.UUID, claimingFKAccountID uuid.UUID, amount decimal.Decimal, txDate time.Time, txName string) (*fkstore.TransactionLink, error)
+	ListUnclaimedPendingTransactionLinks(ctx context.Context, accountID uuid.UUID, claimingFKAccountID uuid.UUID) ([]*fkstore.UnclaimedPendingLink, error)
 	ListTransactionLinksByAccountID(ctx context.Context, accountID uuid.UUID) ([]*fkstore.TransactionLink, error)
+	ListTransactionLinksWithDatesByAccountID(ctx context.Context, accountID uuid.UUID) ([]*fkstore.TransactionLinkWithDate, error)
 	CreateTransactionLink(ctx context.Context, link *fkstore.TransactionLink) error
-	TouchTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error
+	RekeyTransactionLink(ctx context.Context, oldFinanceKitTxnID uuid.UUID, newLink *fkstore.TransactionLink) error
+	UpdateTransactionLink(ctx context.Context, link *fkstore.TransactionLink) error
 	DeleteTransactionLink(ctx context.Context, financeKitTxnID uuid.UUID) error
 }
 

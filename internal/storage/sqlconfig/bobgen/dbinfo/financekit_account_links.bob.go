@@ -87,6 +87,33 @@ var FinancekitAccountLinks = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		SyncCutoffDate: column{
+			Name:      "sync_cutoff_date",
+			DBType:    "timestamp with time zone",
+			Default:   "NULL",
+			Comment:   "",
+			Nullable:  true,
+			Generated: false,
+			AutoIncr:  false,
+		},
+		IsOwner: column{
+			Name:      "is_owner",
+			DBType:    "boolean",
+			Default:   "true",
+			Comment:   "",
+			Nullable:  false,
+			Generated: false,
+			AutoIncr:  false,
+		},
+		PendingInitialSync: column{
+			Name:      "pending_initial_sync",
+			DBType:    "boolean",
+			Default:   "false",
+			Comment:   "",
+			Nullable:  false,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: financekitAccountLinkIndexes{
 		FinancekitAccountLinksPkey: index{
@@ -121,6 +148,23 @@ var FinancekitAccountLinks = Table[
 			NullsFirst:    []bool{false},
 			NullsDistinct: false,
 			Where:         "",
+			Include:       []string{},
+		},
+		IdxFinancekitAccountLinksActiveOwner: index{
+			Type: "btree",
+			Name: "idx_financekit_account_links_active_owner",
+			Columns: []indexColumn{
+				{
+					Name:         "account_id",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+			},
+			Unique:        true,
+			Comment:       "",
+			NullsFirst:    []bool{false},
+			NullsDistinct: false,
+			Where:         "is_owner",
 			Include:       []string{},
 		},
 	},
@@ -162,22 +206,26 @@ type financekitAccountLinkColumns struct {
 	TransactionToken    column
 	SyncVersion         column
 	NeedsReconcile      column
+	SyncCutoffDate      column
+	IsOwner             column
+	PendingInitialSync  column
 }
 
 func (c financekitAccountLinkColumns) AsSlice() []column {
 	return []column{
-		c.FinancekitAccountID, c.AccountID, c.APIKeyID, c.InstitutionName, c.CreatedAt, c.TransactionToken, c.SyncVersion, c.NeedsReconcile,
+		c.FinancekitAccountID, c.AccountID, c.APIKeyID, c.InstitutionName, c.CreatedAt, c.TransactionToken, c.SyncVersion, c.NeedsReconcile, c.SyncCutoffDate, c.IsOwner, c.PendingInitialSync,
 	}
 }
 
 type financekitAccountLinkIndexes struct {
-	FinancekitAccountLinksPkey         index
-	IdxFinancekitAccountLinksAccountID index
+	FinancekitAccountLinksPkey           index
+	IdxFinancekitAccountLinksAccountID   index
+	IdxFinancekitAccountLinksActiveOwner index
 }
 
 func (i financekitAccountLinkIndexes) AsSlice() []index {
 	return []index{
-		i.FinancekitAccountLinksPkey, i.IdxFinancekitAccountLinksAccountID,
+		i.FinancekitAccountLinksPkey, i.IdxFinancekitAccountLinksAccountID, i.IdxFinancekitAccountLinksActiveOwner,
 	}
 }
 
