@@ -1,22 +1,22 @@
 package planner
 
-func (r *planRun) applyBalance() {
-	if r.in.Balance == nil {
+func (p *SyncPlanner) applyBalance() {
+	if p.in.Balance == nil {
 		return
 	}
-	if r.in.ExistingBalanceAsOf != nil && r.in.Balance.AsOf.Before(*r.in.ExistingBalanceAsOf) {
+	if p.in.ExistingBalanceAsOf != nil && p.in.Balance.AsOf.Before(*p.in.ExistingBalanceAsOf) {
 		return
 	}
-	r.plan.Balance = &BalanceOp{
-		Amount: r.in.Balance.Amount,
-		AsOf:   r.in.Balance.AsOf,
+	p.plan.Balance = &BalanceOp{
+		Amount: p.in.Balance.Amount,
+		AsOf:   p.in.Balance.AsOf,
 	}
 }
 
-func (r *planRun) applyCreditLimit() {
-	if r.in.CreditLimit == nil {
+func (p *SyncPlanner) applyCreditLimit() {
+	if p.in.CreditLimit == nil {
 		return
 	}
-	v := *r.in.CreditLimit
-	r.plan.CreditLimit = &v
+	v := *p.in.CreditLimit
+	p.plan.CreditLimit = &v
 }

@@ -1,22 +1,22 @@
 package planner
 
-func (r *planRun) applyTransactions() {
-	for _, tx := range dedupeTransactions(r.in.Transactions) {
-		existing, linked := r.in.Existing[tx.ExternalID]
+func (p *SyncPlanner) applyTransactions() {
+	for _, tx := range dedupeTransactions(p.in.Transactions) {
+		existing, linked := p.in.Existing[tx.ExternalID]
 
 		if tx.Rejected {
 			if linked {
-				r.recordDelete(tx.ExternalID, existing.TransactionID)
+				p.recordDelete(tx.ExternalID, existing.TransactionID)
 			}
 			continue
 		}
 
 		if linked {
 			if transactionsEqual(existing, tx) {
-				r.plan.Counts.Unchanged++
+				p.plan.Counts.Unchanged++
 				continue
 			}
-			r.plan.Updates = append(r.plan.Updates, UpdateOp{
+			p.plan.Updates = append(p.plan.Updates, UpdateOp{
 				ExternalID:    tx.ExternalID,
 				TransactionID: existing.TransactionID,
 				Amount:        tx.Amount,
@@ -25,16 +25,16 @@ func (r *planRun) applyTransactions() {
 				Date:          tx.Date,
 				Pending:       tx.Pending,
 			})
-			r.plan.Counts.Updated++
+			p.plan.Counts.Updated++
 			continue
 		}
 
-		if r.in.SyncCutoffDate != nil && !tx.Pending && tx.Date.Before(*r.in.SyncCutoffDate) {
-			r.plan.Counts.Unchanged++
+		if p.in.SyncCutoffDate != nil && !tx.Pending && tx.Date.Before(*p.in.SyncCutoffDate) {
+			p.plan.Counts.Unchanged++
 			continue
 		}
 
-		r.plan.Inserts = append(r.plan.Inserts, InsertOp{
+		p.plan.Inserts = append(p.plan.Inserts, InsertOp{
 			ExternalID:   tx.ExternalID,
 			Amount:       tx.Amount,
 			Name:         tx.Name,
@@ -42,7 +42,7 @@ func (r *planRun) applyTransactions() {
 			Date:         tx.Date,
 			Pending:      tx.Pending,
 		})
-		r.plan.Counts.Inserted++
+		p.plan.Counts.Inserted++
 	}
 }
 
