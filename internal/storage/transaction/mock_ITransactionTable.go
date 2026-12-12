@@ -47,55 +47,55 @@ func (_m *MockITransactionTable) EXPECT() *MockITransactionTable_Expecter {
 	return &MockITransactionTable_Expecter{mock: &_m.Mock}
 }
 
-// FindByID provides a mock function for the type MockITransactionTable
-func (_mock *MockITransactionTable) FindByID(ctx context.Context, id uuid.UUID) (*Transaction, error) {
-	ret := _mock.Called(ctx, id)
+// FindByIDs provides a mock function for the type MockITransactionTable
+func (_mock *MockITransactionTable) FindByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*Transaction, error) {
+	ret := _mock.Called(ctx, ids)
 
 	if len(ret) == 0 {
-		panic("no return value specified for FindByID")
+		panic("no return value specified for FindByIDs")
 	}
 
-	var r0 *Transaction
+	var r0 map[uuid.UUID]*Transaction
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (*Transaction, error)); ok {
-		return returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []uuid.UUID) (map[uuid.UUID]*Transaction, error)); ok {
+		return returnFunc(ctx, ids)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) *Transaction); ok {
-		r0 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []uuid.UUID) map[uuid.UUID]*Transaction); ok {
+		r0 = returnFunc(ctx, ids)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*Transaction)
+			r0 = ret.Get(0).(map[uuid.UUID]*Transaction)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
-		r1 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, ids)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockITransactionTable_FindByID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByID'
-type MockITransactionTable_FindByID_Call struct {
+// MockITransactionTable_FindByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByIDs'
+type MockITransactionTable_FindByIDs_Call struct {
 	*mock.Call
 }
 
-// FindByID is a helper method to define mock.On call
+// FindByIDs is a helper method to define mock.On call
 //   - ctx context.Context
-//   - id uuid.UUID
-func (_e *MockITransactionTable_Expecter) FindByID(ctx any, id any) *MockITransactionTable_FindByID_Call {
-	return &MockITransactionTable_FindByID_Call{Call: _e.mock.On("FindByID", ctx, id)}
+//   - ids []uuid.UUID
+func (_e *MockITransactionTable_Expecter) FindByIDs(ctx any, ids any) *MockITransactionTable_FindByIDs_Call {
+	return &MockITransactionTable_FindByIDs_Call{Call: _e.mock.On("FindByIDs", ctx, ids)}
 }
 
-func (_c *MockITransactionTable_FindByID_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockITransactionTable_FindByID_Call {
+func (_c *MockITransactionTable_FindByIDs_Call) Run(run func(ctx context.Context, ids []uuid.UUID)) *MockITransactionTable_FindByIDs_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 uuid.UUID
+		var arg1 []uuid.UUID
 		if args[1] != nil {
-			arg1 = args[1].(uuid.UUID)
+			arg1 = args[1].([]uuid.UUID)
 		}
 		run(
 			arg0,
@@ -105,12 +105,12 @@ func (_c *MockITransactionTable_FindByID_Call) Run(run func(ctx context.Context,
 	return _c
 }
 
-func (_c *MockITransactionTable_FindByID_Call) Return(transaction *Transaction, err error) *MockITransactionTable_FindByID_Call {
-	_c.Call.Return(transaction, err)
+func (_c *MockITransactionTable_FindByIDs_Call) Return(uUIDToTransaction map[uuid.UUID]*Transaction, err error) *MockITransactionTable_FindByIDs_Call {
+	_c.Call.Return(uUIDToTransaction, err)
 	return _c
 }
 
-func (_c *MockITransactionTable_FindByID_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) (*Transaction, error)) *MockITransactionTable_FindByID_Call {
+func (_c *MockITransactionTable_FindByIDs_Call) RunAndReturn(run func(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*Transaction, error)) *MockITransactionTable_FindByIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }

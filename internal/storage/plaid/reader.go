@@ -2,8 +2,6 @@ package plaid
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
 	"github.com/gofrs/uuid/v5"
@@ -121,16 +119,21 @@ func (r *Reader) ListAccountLinksByItemID(ctx context.Context, itemID uuid.UUID)
 	return convertAccountLinks(rows), nil
 }
 
-// FindTransactionLink returns the TransactionLink for a given Plaid transaction ID, or nil if not found.
-func (r *Reader) FindTransactionLink(ctx context.Context, plaidTxnID string) (*TransactionLink, error) {
-	row, err := bobgen.FindPlaidTransactionLink(ctx, r.exec, plaidTxnID)
+func (r *Reader) FindTransactionLinksByIDs(ctx context.Context, plaidTxnIDs []string) (map[string]*TransactionLink, error) {
+	if len(plaidTxnIDs) == 0 {
+		return map[string]*TransactionLink{}, nil
+	}
+	rows, err := bobgen.PlaidTransactionLinks.Query(
+		bobgen.SelectWhere.PlaidTransactionLinks.PlaidTransactionID.In(plaidTxnIDs...),
+	).All(ctx, r.exec)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
 		return nil, err
 	}
-	return bobTransactionLinkToLink(row), nil
+	out := make(map[string]*TransactionLink, len(rows))
+	for _, row := range rows {
+		out[row.PlaidTransactionID] = bobTransactionLinkToLink(row)
+	}
+	return out, nil
 }
 
 func bobPlaidItemToItem(row *bobgen.PlaidItem) *PlaidItem {

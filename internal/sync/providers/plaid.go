@@ -15,6 +15,7 @@ import (
 	plaidstore "github.com/carson-networks/budget-server/internal/storage/plaid"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
+	"github.com/carson-networks/budget-server/internal/sync/planner"
 )
 
 type plaidClient interface {
@@ -70,37 +71,48 @@ func (p *PlaidProvider) syncItem(ctx context.Context, reader *storage.Reader, it
 		return fmt.Errorf("fetching plaid sync pages for item %s: %w", item.ID, err)
 	}
 
-	for _, t := range added {
+	syncByAccount := make(map[uuid.UUID]*actions.PlaidSync)
+	getSync := func(internalAccID uuid.UUID, plaidAccID string) *actions.PlaidSync {
+		s, ok := syncByAccount[internalAccID]
+		if !ok {
+			s = &actions.PlaidSync{
+				AccountID:      internalAccID,
+				PlaidAccountID: plaidAccID,
+			}
+			syncByAccount[internalAccID] = s
+		}
+		return s
+	}
+
+	for _, t := range append(added, modified...) {
 		internalAccID, ok := plaidToInternal[t.PlaidAccountID]
 		if !ok {
 			continue
 		}
-		action, err := p.buildAddAction(t, internalAccID)
+		tx, err := normalizePlaidTransaction(t)
 		if err != nil {
 			return err
 		}
-		byAccount[internalAccID] = append(byAccount[internalAccID], action)
+		s := getSync(internalAccID, t.PlaidAccountID)
+		s.Transactions = append(s.Transactions, tx)
 	}
 
-	for _, t := range modified {
-		internalAccID, ok := plaidToInternal[t.PlaidAccountID]
-		if !ok {
-			continue
-		}
-		action, err := p.buildModifyAction(ctx, reader, t, internalAccID)
+	if len(removed) > 0 {
+		removedLinks, err := reader.Plaid.FindTransactionLinksByIDs(ctx, removed)
 		if err != nil {
-			return err
+			return fmt.Errorf("finding transaction links for removal: %w", err)
 		}
-		byAccount[internalAccID] = append(byAccount[internalAccID], action)
-	}
-
-	for _, plaidTxnID := range removed {
-		action, accID, err := p.buildRemoveAction(ctx, reader, plaidTxnID, plaidToInternal)
-		if err != nil {
-			return err
-		}
-		if action != nil {
-			byAccount[accID] = append(byAccount[accID], action)
+		for _, plaidTxnID := range removed {
+			link, ok := removedLinks[plaidTxnID]
+			if !ok {
+				continue
+			}
+			internalAccID, ok := plaidToInternal[link.PlaidAccountID]
+			if !ok {
+				continue
+			}
+			s := getSync(internalAccID, link.PlaidAccountID)
+			s.DeletedIDs = append(s.DeletedIDs, plaidTxnID)
 		}
 	}
 
@@ -108,6 +120,7 @@ func (p *PlaidProvider) syncItem(ctx context.Context, reader *storage.Reader, it
 	if err != nil {
 		return fmt.Errorf("fetching account balances for item %s: %w", item.ID, err)
 	}
+	balanceAsOf := time.Now().UTC()
 	for _, b := range balances {
 		internalAccID, ok := plaidToInternal[b.PlaidAccountID]
 		if !ok || !b.HasCurrentBalance {
@@ -117,10 +130,15 @@ func (p *PlaidProvider) syncItem(ctx context.Context, reader *storage.Reader, it
 		if err != nil {
 			return fmt.Errorf("plaid balance for account %s: %w", b.PlaidAccountID, err)
 		}
-		byAccount[internalAccID] = append(byAccount[internalAccID], &actions.PlaidSetAccountBalance{
-			AccountID: internalAccID,
-			Balance:   bal,
-		})
+		s := getSync(internalAccID, b.PlaidAccountID)
+		s.Balance = &planner.Balance{
+			Amount: bal,
+			AsOf:   balanceAsOf,
+		}
+	}
+
+	for accID, s := range syncByAccount {
+		byAccount[accID] = append(byAccount[accID], s)
 	}
 
 	*onSuccess = append(*onSuccess, &actions.PlaidUpdateCursor{
@@ -151,79 +169,24 @@ func amountFromPlaidFloat(f float64) (decimal.Decimal, error) {
 	return d, nil
 }
 
-func (p *PlaidProvider) buildAddAction(t plaidclient.SyncTransaction, accountID uuid.UUID) (actions.IAction, error) {
-	txnID, err := uuid.NewV4()
-	if err != nil {
-		return nil, fmt.Errorf("generating UUID: %w", err)
-	}
+func normalizePlaidTransaction(t plaidclient.SyncTransaction) (planner.IncomingTransaction, error) {
 	date, err := parsePlaidDate(t.Date)
 	if err != nil {
-		return nil, err
+		return planner.IncomingTransaction{}, err
 	}
 	amount, err := amountFromPlaidFloat(t.Amount)
 	if err != nil {
-		return nil, err
+		return planner.IncomingTransaction{}, err
 	}
-	amount = amount.Neg()
-
-	return &actions.PlaidAddTransaction{
-		TransactionID:      txnID,
-		AccountID:          accountID,
-		PlaidTransactionID: t.PlaidTransactionID,
-		PlaidAccountID:     t.PlaidAccountID,
-		Amount:             amount,
-		Name:               t.Name,
-		MerchantName:       t.MerchantName,
-		Date:               date,
+	return planner.IncomingTransaction{
+		Transaction: planner.Transaction{
+			ExternalID:   t.PlaidTransactionID,
+			Amount:       amount.Neg(),
+			Name:         t.Name,
+			MerchantName: t.MerchantName,
+			Date:         date,
+		},
 	}, nil
-}
-
-func (p *PlaidProvider) buildModifyAction(ctx context.Context, reader *storage.Reader, t plaidclient.SyncTransaction, accountID uuid.UUID) (actions.IAction, error) {
-	link, err := reader.Plaid.FindTransactionLink(ctx, t.PlaidTransactionID)
-	if err != nil {
-		return nil, fmt.Errorf("finding transaction link for %s: %w", t.PlaidTransactionID, err)
-	}
-	if link == nil {
-		// Modified transaction we never saw — treat as an add
-		return p.buildAddAction(t, accountID)
-	}
-
-	date, err := parsePlaidDate(t.Date)
-	if err != nil {
-		return nil, err
-	}
-	amount, err := amountFromPlaidFloat(t.Amount)
-	if err != nil {
-		return nil, err
-	}
-	amount = amount.Neg()
-	return &actions.PlaidModifyTransaction{
-		TransactionID: link.TransactionID,
-		AccountID:     accountID,
-		Amount:        amount,
-		Name:          t.Name,
-		MerchantName:  t.MerchantName,
-		Date:          date,
-	}, nil
-}
-
-func (p *PlaidProvider) buildRemoveAction(ctx context.Context, reader *storage.Reader, plaidTxnID string, plaidToInternal map[string]uuid.UUID) (actions.IAction, uuid.UUID, error) {
-	link, err := reader.Plaid.FindTransactionLink(ctx, plaidTxnID)
-	if err != nil {
-		return nil, uuid.UUID{}, fmt.Errorf("finding transaction link for removal %s: %w", plaidTxnID, err)
-	}
-	if link == nil {
-		return nil, uuid.UUID{}, nil // already gone or never synced
-	}
-	internalAccID, ok := plaidToInternal[link.PlaidAccountID]
-	if !ok {
-		return nil, uuid.UUID{}, nil
-	}
-	return &actions.PlaidRemoveTransaction{
-		TransactionID:      link.TransactionID,
-		AccountID:          internalAccID,
-		PlaidTransactionID: plaidTxnID,
-	}, internalAccID, nil
 }
 
 func (p *PlaidProvider) fetchAllPages(ctx context.Context, item *plaidstore.PlaidItem) (

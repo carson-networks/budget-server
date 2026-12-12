@@ -287,55 +287,55 @@ func (_c *MockIPlaidWriter_DeleteTransactionLink_Call) RunAndReturn(run func(ctx
 	return _c
 }
 
-// FindTransactionLink provides a mock function for the type MockIPlaidWriter
-func (_mock *MockIPlaidWriter) FindTransactionLink(ctx context.Context, plaidTxnID string) (*plaid.TransactionLink, error) {
-	ret := _mock.Called(ctx, plaidTxnID)
+// FindTransactionLinksByIDs provides a mock function for the type MockIPlaidWriter
+func (_mock *MockIPlaidWriter) FindTransactionLinksByIDs(ctx context.Context, plaidTxnIDs []string) (map[string]*plaid.TransactionLink, error) {
+	ret := _mock.Called(ctx, plaidTxnIDs)
 
 	if len(ret) == 0 {
-		panic("no return value specified for FindTransactionLink")
+		panic("no return value specified for FindTransactionLinksByIDs")
 	}
 
-	var r0 *plaid.TransactionLink
+	var r0 map[string]*plaid.TransactionLink
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*plaid.TransactionLink, error)); ok {
-		return returnFunc(ctx, plaidTxnID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string) (map[string]*plaid.TransactionLink, error)); ok {
+		return returnFunc(ctx, plaidTxnIDs)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *plaid.TransactionLink); ok {
-		r0 = returnFunc(ctx, plaidTxnID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string) map[string]*plaid.TransactionLink); ok {
+		r0 = returnFunc(ctx, plaidTxnIDs)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*plaid.TransactionLink)
+			r0 = ret.Get(0).(map[string]*plaid.TransactionLink)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = returnFunc(ctx, plaidTxnID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []string) error); ok {
+		r1 = returnFunc(ctx, plaidTxnIDs)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockIPlaidWriter_FindTransactionLink_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindTransactionLink'
-type MockIPlaidWriter_FindTransactionLink_Call struct {
+// MockIPlaidWriter_FindTransactionLinksByIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindTransactionLinksByIDs'
+type MockIPlaidWriter_FindTransactionLinksByIDs_Call struct {
 	*mock.Call
 }
 
-// FindTransactionLink is a helper method to define mock.On call
+// FindTransactionLinksByIDs is a helper method to define mock.On call
 //   - ctx context.Context
-//   - plaidTxnID string
-func (_e *MockIPlaidWriter_Expecter) FindTransactionLink(ctx any, plaidTxnID any) *MockIPlaidWriter_FindTransactionLink_Call {
-	return &MockIPlaidWriter_FindTransactionLink_Call{Call: _e.mock.On("FindTransactionLink", ctx, plaidTxnID)}
+//   - plaidTxnIDs []string
+func (_e *MockIPlaidWriter_Expecter) FindTransactionLinksByIDs(ctx any, plaidTxnIDs any) *MockIPlaidWriter_FindTransactionLinksByIDs_Call {
+	return &MockIPlaidWriter_FindTransactionLinksByIDs_Call{Call: _e.mock.On("FindTransactionLinksByIDs", ctx, plaidTxnIDs)}
 }
 
-func (_c *MockIPlaidWriter_FindTransactionLink_Call) Run(run func(ctx context.Context, plaidTxnID string)) *MockIPlaidWriter_FindTransactionLink_Call {
+func (_c *MockIPlaidWriter_FindTransactionLinksByIDs_Call) Run(run func(ctx context.Context, plaidTxnIDs []string)) *MockIPlaidWriter_FindTransactionLinksByIDs_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 string
+		var arg1 []string
 		if args[1] != nil {
-			arg1 = args[1].(string)
+			arg1 = args[1].([]string)
 		}
 		run(
 			arg0,
@@ -345,12 +345,12 @@ func (_c *MockIPlaidWriter_FindTransactionLink_Call) Run(run func(ctx context.Co
 	return _c
 }
 
-func (_c *MockIPlaidWriter_FindTransactionLink_Call) Return(transactionLink *plaid.TransactionLink, err error) *MockIPlaidWriter_FindTransactionLink_Call {
-	_c.Call.Return(transactionLink, err)
+func (_c *MockIPlaidWriter_FindTransactionLinksByIDs_Call) Return(stringToTransactionLink map[string]*plaid.TransactionLink, err error) *MockIPlaidWriter_FindTransactionLinksByIDs_Call {
+	_c.Call.Return(stringToTransactionLink, err)
 	return _c
 }
 
-func (_c *MockIPlaidWriter_FindTransactionLink_Call) RunAndReturn(run func(ctx context.Context, plaidTxnID string) (*plaid.TransactionLink, error)) *MockIPlaidWriter_FindTransactionLink_Call {
+func (_c *MockIPlaidWriter_FindTransactionLinksByIDs_Call) RunAndReturn(run func(ctx context.Context, plaidTxnIDs []string) (map[string]*plaid.TransactionLink, error)) *MockIPlaidWriter_FindTransactionLinksByIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }

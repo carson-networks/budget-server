@@ -29,7 +29,7 @@ type IAccountWriter interface {
 
 // ITransactionWriter defines the transaction write operations used by actions.
 type ITransactionWriter interface {
-	FindByID(ctx context.Context, id uuid.UUID) (*transaction.Transaction, error)
+	FindByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*transaction.Transaction, error)
 	FindByIDForUpdate(ctx context.Context, id uuid.UUID) (*transaction.Transaction, error)
 	Insert(ctx context.Context, create *transaction.TransactionCreate) (uuid.UUID, error)
 	Update(ctx context.Context, id uuid.UUID, update *transaction.TransactionUpdate) error
@@ -82,7 +82,7 @@ type IPlaidWriter interface {
 	CreateAccountLink(ctx context.Context, link *plaidstore.AccountLink) error
 	CreateTransactionLink(ctx context.Context, link *plaidstore.TransactionLink) error
 	DeleteTransactionLink(ctx context.Context, plaidTxnID string) error
-	FindTransactionLink(ctx context.Context, plaidTxnID string) (*plaidstore.TransactionLink, error)
+	FindTransactionLinksByIDs(ctx context.Context, plaidTxnIDs []string) (map[string]*plaidstore.TransactionLink, error)
 	ListAccountLinksByItemID(ctx context.Context, itemID uuid.UUID) ([]*plaidstore.AccountLink, error)
 }
 
