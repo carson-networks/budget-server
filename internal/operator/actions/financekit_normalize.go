@@ -1,15 +1,10 @@
 package actions
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/gofrs/uuid/v5"
 	"github.com/shopspring/decimal"
 
-	"github.com/carson-networks/budget-server/internal/storage"
 	"github.com/carson-networks/budget-server/internal/storage/account"
-	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
 	"github.com/carson-networks/budget-server/internal/sync/planner"
 )
 
@@ -31,15 +26,13 @@ func normalizeFinanceKitTransactions(items []FinanceKitTransactionInput) ([]plan
 		}
 
 		out = append(out, planner.IncomingTransaction{
-			Transaction: planner.Transaction{
-				ExternalID:   extID,
-				Amount:       amount,
-				Name:         name,
-				MerchantName: item.MerchantName,
-				Date:         item.TransactionDate,
-				Pending:      item.Pending,
-			},
-			Rejected: item.Rejected,
+			ExternalID:   extID,
+			Amount:       amount,
+			Name:         name,
+			MerchantName: item.MerchantName,
+			Date:         item.TransactionDate,
+			Pending:      item.Pending,
+			Rejected:     item.Rejected,
 		})
 	}
 	return out, mccByID
@@ -90,39 +83,4 @@ func uuidsToStrings(ids []uuid.UUID) []string {
 		out[i] = id.String()
 	}
 	return out
-}
-
-type financeKitLinkStore struct {
-	writer          *storage.Writer
-	accountID       uuid.UUID
-	mccByExternalID map[string]*int32
-}
-
-func (s *financeKitLinkStore) CreateLink(ctx context.Context, externalID string, transactionID uuid.UUID) error {
-	fkTxnID, err := uuid.FromString(externalID)
-	if err != nil {
-		return fmt.Errorf("parsing financekit transaction id %q: %w", externalID, err)
-	}
-	return s.writer.FinanceKit.CreateTransactionLink(ctx, &fkstore.TransactionLink{
-		FinanceKitTransactionID: fkTxnID,
-		TransactionID:           transactionID,
-		AccountID:               s.accountID,
-		MerchantCategoryCode:    s.mccByExternalID[externalID],
-	})
-}
-
-func (s *financeKitLinkStore) TouchLink(ctx context.Context, externalID string) error {
-	fkTxnID, err := uuid.FromString(externalID)
-	if err != nil {
-		return fmt.Errorf("parsing financekit transaction id %q: %w", externalID, err)
-	}
-	return s.writer.FinanceKit.TouchTransactionLink(ctx, fkTxnID)
-}
-
-func (s *financeKitLinkStore) DeleteLink(ctx context.Context, externalID string) error {
-	fkTxnID, err := uuid.FromString(externalID)
-	if err != nil {
-		return fmt.Errorf("parsing financekit transaction id %q: %w", externalID, err)
-	}
-	return s.writer.FinanceKit.DeleteTransactionLink(ctx, fkTxnID)
 }

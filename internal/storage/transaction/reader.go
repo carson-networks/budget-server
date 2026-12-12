@@ -24,14 +24,6 @@ func NewReader(exec bob.Executor) *Reader {
 	return &Reader{exec: exec}
 }
 
-func (r *Reader) FindByID(ctx context.Context, id uuid.UUID) (*Transaction, error) {
-	row, err := bobgen.FindTransaction(ctx, r.exec, id)
-	if err != nil {
-		return nil, err
-	}
-	return bobTransactionToTransaction(row), nil
-}
-
 func (r *Reader) FindByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*Transaction, error) {
 	if len(ids) == 0 {
 		return map[uuid.UUID]*Transaction{}, nil

@@ -2,8 +2,6 @@ package plaid
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
 	"github.com/gofrs/uuid/v5"
@@ -119,18 +117,6 @@ func (r *Reader) ListAccountLinksByItemID(ctx context.Context, itemID uuid.UUID)
 		return nil, err
 	}
 	return convertAccountLinks(rows), nil
-}
-
-// FindTransactionLink returns the TransactionLink for a given Plaid transaction ID, or nil if not found.
-func (r *Reader) FindTransactionLink(ctx context.Context, plaidTxnID string) (*TransactionLink, error) {
-	row, err := bobgen.FindPlaidTransactionLink(ctx, r.exec, plaidTxnID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return bobTransactionLinkToLink(row), nil
 }
 
 func (r *Reader) FindTransactionLinksByIDs(ctx context.Context, plaidTxnIDs []string) (map[string]*TransactionLink, error) {

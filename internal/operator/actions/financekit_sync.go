@@ -216,7 +216,7 @@ func (a *FinanceKitSync) loadExisting(ctx context.Context, writer *storage.Write
 	for id, txLink := range linksByID {
 		extID := id.String()
 		entry := planner.LinkedTransaction{
-			Transaction:   planner.Transaction{ExternalID: extID},
+			ExternalID:    extID,
 			TransactionID: txLink.TransactionID,
 		}
 		if _, load := needsRow[id]; load {
@@ -251,4 +251,39 @@ func (a *FinanceKitSync) collectBatchIDs() []uuid.UUID {
 		}
 	}
 	return ids
+}
+
+type financeKitLinkStore struct {
+	writer          *storage.Writer
+	accountID       uuid.UUID
+	mccByExternalID map[string]*int32
+}
+
+func (s *financeKitLinkStore) CreateLink(ctx context.Context, externalID string, transactionID uuid.UUID) error {
+	fkTxnID, err := uuid.FromString(externalID)
+	if err != nil {
+		return fmt.Errorf("parsing financekit transaction id %q: %w", externalID, err)
+	}
+	return s.writer.FinanceKit.CreateTransactionLink(ctx, &fkstore.TransactionLink{
+		FinanceKitTransactionID: fkTxnID,
+		TransactionID:           transactionID,
+		AccountID:               s.accountID,
+		MerchantCategoryCode:    s.mccByExternalID[externalID],
+	})
+}
+
+func (s *financeKitLinkStore) TouchLink(ctx context.Context, externalID string) error {
+	fkTxnID, err := uuid.FromString(externalID)
+	if err != nil {
+		return fmt.Errorf("parsing financekit transaction id %q: %w", externalID, err)
+	}
+	return s.writer.FinanceKit.TouchTransactionLink(ctx, fkTxnID)
+}
+
+func (s *financeKitLinkStore) DeleteLink(ctx context.Context, externalID string) error {
+	fkTxnID, err := uuid.FromString(externalID)
+	if err != nil {
+		return fmt.Errorf("parsing financekit transaction id %q: %w", externalID, err)
+	}
+	return s.writer.FinanceKit.DeleteTransactionLink(ctx, fkTxnID)
 }
