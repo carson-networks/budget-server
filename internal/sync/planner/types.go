@@ -7,27 +7,26 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-type IncomingTransaction struct {
+type Transaction struct {
 	ExternalID   string
 	Amount       decimal.Decimal
 	Name         string
 	MerchantName *string
 	Date         time.Time
 	Pending      bool
-	Rejected     bool
 }
 
-type ExistingTransaction struct {
-	ExternalID    string
+type IncomingTransaction struct {
+	Transaction
+	Rejected bool
+}
+
+type LinkedTransaction struct {
+	Transaction
 	TransactionID uuid.UUID
-	Amount        decimal.Decimal
-	Name          string
-	MerchantName  *string
-	Date          time.Time
-	Pending       bool
 }
 
-type BalanceInput struct {
+type Balance struct {
 	Amount decimal.Decimal
 	AsOf   time.Time
 }
@@ -38,39 +37,15 @@ type PlanInput struct {
 	Reconcile           bool
 	PresentIDs          []string
 	SyncCutoffDate      *time.Time
-	Balance             *BalanceInput
+	Balance             *Balance
 	ExistingBalanceAsOf *time.Time
 	CreditLimit         *decimal.Decimal
-	Existing            map[string]ExistingTransaction
-}
-
-type InsertOp struct {
-	ExternalID   string
-	Amount       decimal.Decimal
-	Name         string
-	MerchantName *string
-	Date         time.Time
-	Pending      bool
-}
-
-type UpdateOp struct {
-	ExternalID    string
-	TransactionID uuid.UUID
-	Amount        decimal.Decimal
-	Name          string
-	MerchantName  *string
-	Date          time.Time
-	Pending       bool
+	Existing            map[string]LinkedTransaction
 }
 
 type DeleteOp struct {
 	ExternalID    string
 	TransactionID uuid.UUID
-}
-
-type BalanceOp struct {
-	Amount decimal.Decimal
-	AsOf   time.Time
 }
 
 type Counts struct {
@@ -81,10 +56,10 @@ type Counts struct {
 }
 
 type SyncPlan struct {
-	Inserts     []InsertOp
-	Updates     []UpdateOp
+	Inserts     []Transaction
+	Updates     []LinkedTransaction
 	Deletes     []DeleteOp
-	Balance     *BalanceOp
+	Balance     *Balance
 	CreditLimit *decimal.Decimal
 	Counts      Counts
 }

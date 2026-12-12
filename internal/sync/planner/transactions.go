@@ -12,18 +12,13 @@ func (p *SyncPlanner) applyTransactions() {
 		}
 
 		if linked {
-			if transactionsEqual(existing, tx) {
+			if transactionsEqual(existing.Transaction, tx.Transaction) {
 				p.plan.Counts.Unchanged++
 				continue
 			}
-			p.plan.Updates = append(p.plan.Updates, UpdateOp{
-				ExternalID:    tx.ExternalID,
+			p.plan.Updates = append(p.plan.Updates, LinkedTransaction{
+				Transaction:   tx.Transaction,
 				TransactionID: existing.TransactionID,
-				Amount:        tx.Amount,
-				Name:          tx.Name,
-				MerchantName:  tx.MerchantName,
-				Date:          tx.Date,
-				Pending:       tx.Pending,
 			})
 			p.plan.Counts.Updated++
 			continue
@@ -34,14 +29,7 @@ func (p *SyncPlanner) applyTransactions() {
 			continue
 		}
 
-		p.plan.Inserts = append(p.plan.Inserts, InsertOp{
-			ExternalID:   tx.ExternalID,
-			Amount:       tx.Amount,
-			Name:         tx.Name,
-			MerchantName: tx.MerchantName,
-			Date:         tx.Date,
-			Pending:      tx.Pending,
-		})
+		p.plan.Inserts = append(p.plan.Inserts, tx.Transaction)
 		p.plan.Counts.Inserted++
 	}
 }
@@ -64,7 +52,7 @@ func dedupeTransactions(txs []IncomingTransaction) []IncomingTransaction {
 	return deduped
 }
 
-func transactionsEqual(a ExistingTransaction, b IncomingTransaction) bool {
+func transactionsEqual(a, b Transaction) bool {
 	return a.Amount.Equal(b.Amount) &&
 		a.Name == b.Name &&
 		stringPtrEqual(a.MerchantName, b.MerchantName) &&

@@ -26,14 +26,17 @@ func TestPlanTransactions(t *testing.T) {
 	beforeCutoff := time.Date(2026, 5, 9, 23, 59, 59, 0, time.UTC)
 	otherTZ := baseTime.In(time.FixedZone("CDT", -5*3600))
 
-	baseExisting := ExistingTransaction{
-		ExternalID:    "ext-1",
+	baseTx := Transaction{
+		ExternalID:   "ext-1",
+		Amount:       decimal.RequireFromString("-25.50"),
+		Name:         "Coffee Shop",
+		MerchantName: strPtr("Coffee Shop"),
+		Date:         baseTime,
+		Pending:      false,
+	}
+	baseExisting := LinkedTransaction{
+		Transaction:   baseTx,
 		TransactionID: txID,
-		Amount:        decimal.RequireFromString("-25.50"),
-		Name:          "Coffee Shop",
-		MerchantName:  strPtr("Coffee Shop"),
-		Date:          baseTime,
-		Pending:       false,
 	}
 
 	tests := []struct {
@@ -46,17 +49,19 @@ func TestPlanTransactions(t *testing.T) {
 			in: PlanInput{
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID:   "ext-new",
-						Amount:       decimal.RequireFromString("-12.34"),
-						Name:         "Bakery",
-						MerchantName: strPtr("Bakery"),
-						Date:         baseTime,
-						Pending:      true,
+						Transaction: Transaction{
+							ExternalID:   "ext-new",
+							Amount:       decimal.RequireFromString("-12.34"),
+							Name:         "Bakery",
+							MerchantName: strPtr("Bakery"),
+							Date:         baseTime,
+							Pending:      true,
+						},
 					},
 				},
 			},
 			want: SyncPlan{
-				Inserts: []InsertOp{
+				Inserts: []Transaction{
 					{
 						ExternalID:   "ext-new",
 						Amount:       decimal.RequireFromString("-12.34"),
@@ -75,11 +80,13 @@ func TestPlanTransactions(t *testing.T) {
 				SyncCutoffDate: timePtr(cutoff),
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID: "ext-old",
-						Amount:     decimal.RequireFromString("-10.00"),
-						Name:       "Old Store",
-						Date:       beforeCutoff,
-						Pending:    false,
+						Transaction: Transaction{
+							ExternalID: "ext-old",
+							Amount:     decimal.RequireFromString("-10.00"),
+							Name:       "Old Store",
+							Date:       beforeCutoff,
+							Pending:    false,
+						},
 					},
 				},
 			},
@@ -93,16 +100,18 @@ func TestPlanTransactions(t *testing.T) {
 				SyncCutoffDate: timePtr(cutoff),
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID: "ext-pending-old",
-						Amount:     decimal.RequireFromString("-10.00"),
-						Name:       "Pending Store",
-						Date:       beforeCutoff,
-						Pending:    true,
+						Transaction: Transaction{
+							ExternalID: "ext-pending-old",
+							Amount:     decimal.RequireFromString("-10.00"),
+							Name:       "Pending Store",
+							Date:       beforeCutoff,
+							Pending:    true,
+						},
 					},
 				},
 			},
 			want: SyncPlan{
-				Inserts: []InsertOp{
+				Inserts: []Transaction{
 					{
 						ExternalID: "ext-pending-old",
 						Amount:     decimal.RequireFromString("-10.00"),
@@ -120,16 +129,18 @@ func TestPlanTransactions(t *testing.T) {
 				SyncCutoffDate: timePtr(cutoff),
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID: "ext-boundary",
-						Amount:     decimal.RequireFromString("-10.00"),
-						Name:       "Boundary Store",
-						Date:       cutoff,
-						Pending:    false,
+						Transaction: Transaction{
+							ExternalID: "ext-boundary",
+							Amount:     decimal.RequireFromString("-10.00"),
+							Name:       "Boundary Store",
+							Date:       cutoff,
+							Pending:    false,
+						},
 					},
 				},
 			},
 			want: SyncPlan{
-				Inserts: []InsertOp{
+				Inserts: []Transaction{
 					{
 						ExternalID: "ext-boundary",
 						Amount:     decimal.RequireFromString("-10.00"),
@@ -144,15 +155,17 @@ func TestPlanTransactions(t *testing.T) {
 		{
 			name: "unchanged linked transaction with equivalent decimal scale and timezone",
 			in: PlanInput{
-				Existing: map[string]ExistingTransaction{"ext-1": baseExisting},
+				Existing: map[string]LinkedTransaction{"ext-1": baseExisting},
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID:   "ext-1",
-						Amount:       decimal.RequireFromString("-25.5"),
-						Name:         "Coffee Shop",
-						MerchantName: strPtr("Coffee Shop"),
-						Date:         otherTZ,
-						Pending:      false,
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-25.5"),
+							Name:         "Coffee Shop",
+							MerchantName: strPtr("Coffee Shop"),
+							Date:         otherTZ,
+							Pending:      false,
+						},
 					},
 				},
 			},
@@ -163,28 +176,32 @@ func TestPlanTransactions(t *testing.T) {
 		{
 			name: "update linked transaction when amount differs",
 			in: PlanInput{
-				Existing: map[string]ExistingTransaction{"ext-1": baseExisting},
+				Existing: map[string]LinkedTransaction{"ext-1": baseExisting},
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID:   "ext-1",
-						Amount:       decimal.RequireFromString("-28.00"),
-						Name:         "Coffee Shop",
-						MerchantName: strPtr("Coffee Shop"),
-						Date:         baseTime,
-						Pending:      false,
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-28.00"),
+							Name:         "Coffee Shop",
+							MerchantName: strPtr("Coffee Shop"),
+							Date:         baseTime,
+							Pending:      false,
+						},
 					},
 				},
 			},
 			want: SyncPlan{
-				Updates: []UpdateOp{
+				Updates: []LinkedTransaction{
 					{
-						ExternalID:    "ext-1",
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-28.00"),
+							Name:         "Coffee Shop",
+							MerchantName: strPtr("Coffee Shop"),
+							Date:         baseTime,
+							Pending:      false,
+						},
 						TransactionID: txID,
-						Amount:        decimal.RequireFromString("-28.00"),
-						Name:          "Coffee Shop",
-						MerchantName:  strPtr("Coffee Shop"),
-						Date:          baseTime,
-						Pending:       false,
 					},
 				},
 				Counts: Counts{Updated: 1},
@@ -193,28 +210,32 @@ func TestPlanTransactions(t *testing.T) {
 		{
 			name: "update linked transaction when name differs",
 			in: PlanInput{
-				Existing: map[string]ExistingTransaction{"ext-1": baseExisting},
+				Existing: map[string]LinkedTransaction{"ext-1": baseExisting},
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID:   "ext-1",
-						Amount:       decimal.RequireFromString("-25.50"),
-						Name:         "Renamed Shop",
-						MerchantName: strPtr("Coffee Shop"),
-						Date:         baseTime,
-						Pending:      false,
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-25.50"),
+							Name:         "Renamed Shop",
+							MerchantName: strPtr("Coffee Shop"),
+							Date:         baseTime,
+							Pending:      false,
+						},
 					},
 				},
 			},
 			want: SyncPlan{
-				Updates: []UpdateOp{
+				Updates: []LinkedTransaction{
 					{
-						ExternalID:    "ext-1",
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-25.50"),
+							Name:         "Renamed Shop",
+							MerchantName: strPtr("Coffee Shop"),
+							Date:         baseTime,
+							Pending:      false,
+						},
 						TransactionID: txID,
-						Amount:        decimal.RequireFromString("-25.50"),
-						Name:          "Renamed Shop",
-						MerchantName:  strPtr("Coffee Shop"),
-						Date:          baseTime,
-						Pending:       false,
 					},
 				},
 				Counts: Counts{Updated: 1},
@@ -223,28 +244,32 @@ func TestPlanTransactions(t *testing.T) {
 		{
 			name: "update linked transaction when merchant name changes from non-nil to nil",
 			in: PlanInput{
-				Existing: map[string]ExistingTransaction{"ext-1": baseExisting},
+				Existing: map[string]LinkedTransaction{"ext-1": baseExisting},
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID:   "ext-1",
-						Amount:       decimal.RequireFromString("-25.50"),
-						Name:         "Coffee Shop",
-						MerchantName: nil,
-						Date:         baseTime,
-						Pending:      false,
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-25.50"),
+							Name:         "Coffee Shop",
+							MerchantName: nil,
+							Date:         baseTime,
+							Pending:      false,
+						},
 					},
 				},
 			},
 			want: SyncPlan{
-				Updates: []UpdateOp{
+				Updates: []LinkedTransaction{
 					{
-						ExternalID:    "ext-1",
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-25.50"),
+							Name:         "Coffee Shop",
+							MerchantName: nil,
+							Date:         baseTime,
+							Pending:      false,
+						},
 						TransactionID: txID,
-						Amount:        decimal.RequireFromString("-25.50"),
-						Name:          "Coffee Shop",
-						MerchantName:  nil,
-						Date:          baseTime,
-						Pending:       false,
 					},
 				},
 				Counts: Counts{Updated: 1},
@@ -253,28 +278,32 @@ func TestPlanTransactions(t *testing.T) {
 		{
 			name: "update linked transaction when date differs",
 			in: PlanInput{
-				Existing: map[string]ExistingTransaction{"ext-1": baseExisting},
+				Existing: map[string]LinkedTransaction{"ext-1": baseExisting},
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID:   "ext-1",
-						Amount:       decimal.RequireFromString("-25.50"),
-						Name:         "Coffee Shop",
-						MerchantName: strPtr("Coffee Shop"),
-						Date:         baseTime.Add(time.Hour),
-						Pending:      false,
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-25.50"),
+							Name:         "Coffee Shop",
+							MerchantName: strPtr("Coffee Shop"),
+							Date:         baseTime.Add(time.Hour),
+							Pending:      false,
+						},
 					},
 				},
 			},
 			want: SyncPlan{
-				Updates: []UpdateOp{
+				Updates: []LinkedTransaction{
 					{
-						ExternalID:    "ext-1",
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-25.50"),
+							Name:         "Coffee Shop",
+							MerchantName: strPtr("Coffee Shop"),
+							Date:         baseTime.Add(time.Hour),
+							Pending:      false,
+						},
 						TransactionID: txID,
-						Amount:        decimal.RequireFromString("-25.50"),
-						Name:          "Coffee Shop",
-						MerchantName:  strPtr("Coffee Shop"),
-						Date:          baseTime.Add(time.Hour),
-						Pending:       false,
 					},
 				},
 				Counts: Counts{Updated: 1},
@@ -283,28 +312,32 @@ func TestPlanTransactions(t *testing.T) {
 		{
 			name: "update linked transaction when pending differs",
 			in: PlanInput{
-				Existing: map[string]ExistingTransaction{"ext-1": baseExisting},
+				Existing: map[string]LinkedTransaction{"ext-1": baseExisting},
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID:   "ext-1",
-						Amount:       decimal.RequireFromString("-25.50"),
-						Name:         "Coffee Shop",
-						MerchantName: strPtr("Coffee Shop"),
-						Date:         baseTime,
-						Pending:      true,
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-25.50"),
+							Name:         "Coffee Shop",
+							MerchantName: strPtr("Coffee Shop"),
+							Date:         baseTime,
+							Pending:      true,
+						},
 					},
 				},
 			},
 			want: SyncPlan{
-				Updates: []UpdateOp{
+				Updates: []LinkedTransaction{
 					{
-						ExternalID:    "ext-1",
+						Transaction: Transaction{
+							ExternalID:   "ext-1",
+							Amount:       decimal.RequireFromString("-25.50"),
+							Name:         "Coffee Shop",
+							MerchantName: strPtr("Coffee Shop"),
+							Date:         baseTime,
+							Pending:      true,
+						},
 						TransactionID: txID,
-						Amount:        decimal.RequireFromString("-25.50"),
-						Name:          "Coffee Shop",
-						MerchantName:  strPtr("Coffee Shop"),
-						Date:          baseTime,
-						Pending:       true,
 					},
 				},
 				Counts: Counts{Updated: 1},
@@ -313,11 +346,11 @@ func TestPlanTransactions(t *testing.T) {
 		{
 			name: "rejected linked transaction emits delete",
 			in: PlanInput{
-				Existing: map[string]ExistingTransaction{"ext-1": baseExisting},
+				Existing: map[string]LinkedTransaction{"ext-1": baseExisting},
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID: "ext-1",
-						Rejected:   true,
+						Transaction: Transaction{ExternalID: "ext-1"},
+						Rejected:    true,
 					},
 				},
 			},
@@ -333,8 +366,8 @@ func TestPlanTransactions(t *testing.T) {
 			in: PlanInput{
 				Transactions: []IncomingTransaction{
 					{
-						ExternalID: "ext-unknown",
-						Rejected:   true,
+						Transaction: Transaction{ExternalID: "ext-unknown"},
+						Rejected:    true,
 					},
 				},
 			},
@@ -356,10 +389,10 @@ func TestPlanDeletesAndReconcile(t *testing.T) {
 	txID3 := uuid.Must(uuid.NewV4())
 	cutoff := time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC)
 
-	existing := map[string]ExistingTransaction{
-		"ext-a": {ExternalID: "ext-a", TransactionID: txID1, Date: cutoff.Add(-24 * time.Hour)},
-		"ext-b": {ExternalID: "ext-b", TransactionID: txID2, Date: cutoff},
-		"ext-c": {ExternalID: "ext-c", TransactionID: txID3, Date: cutoff.Add(24 * time.Hour)},
+	existing := map[string]LinkedTransaction{
+		"ext-a": {Transaction: Transaction{ExternalID: "ext-a", Date: cutoff.Add(-24 * time.Hour)}, TransactionID: txID1},
+		"ext-b": {Transaction: Transaction{ExternalID: "ext-b", Date: cutoff}, TransactionID: txID2},
+		"ext-c": {Transaction: Transaction{ExternalID: "ext-c", Date: cutoff.Add(24 * time.Hour)}, TransactionID: txID3},
 	}
 
 	tests := []struct {
@@ -385,7 +418,7 @@ func TestPlanDeletesAndReconcile(t *testing.T) {
 			in: PlanInput{
 				Existing: existing,
 				Transactions: []IncomingTransaction{
-					{ExternalID: "ext-b", Rejected: true},
+					{Transaction: Transaction{ExternalID: "ext-b"}, Rejected: true},
 				},
 				DeletedIDs: []string{"ext-b"},
 			},
@@ -464,13 +497,13 @@ func TestPlanBalanceAndCreditLimit(t *testing.T) {
 		{
 			name: "balance emitted when no existing as-of",
 			in: PlanInput{
-				Balance: &BalanceInput{
+				Balance: &Balance{
 					Amount: decimal.RequireFromString("150.00"),
 					AsOf:   t1,
 				},
 			},
 			want: SyncPlan{
-				Balance: &BalanceOp{
+				Balance: &Balance{
 					Amount: decimal.RequireFromString("150.00"),
 					AsOf:   t1,
 				},
@@ -479,14 +512,14 @@ func TestPlanBalanceAndCreditLimit(t *testing.T) {
 		{
 			name: "balance emitted when newer than existing as-of",
 			in: PlanInput{
-				Balance: &BalanceInput{
+				Balance: &Balance{
 					Amount: decimal.RequireFromString("175.00"),
 					AsOf:   t2,
 				},
 				ExistingBalanceAsOf: timePtr(t1),
 			},
 			want: SyncPlan{
-				Balance: &BalanceOp{
+				Balance: &Balance{
 					Amount: decimal.RequireFromString("175.00"),
 					AsOf:   t2,
 				},
@@ -495,14 +528,14 @@ func TestPlanBalanceAndCreditLimit(t *testing.T) {
 		{
 			name: "balance emitted when equal to existing as-of",
 			in: PlanInput{
-				Balance: &BalanceInput{
+				Balance: &Balance{
 					Amount: decimal.RequireFromString("175.00"),
 					AsOf:   t1,
 				},
 				ExistingBalanceAsOf: timePtr(t1),
 			},
 			want: SyncPlan{
-				Balance: &BalanceOp{
+				Balance: &Balance{
 					Amount: decimal.RequireFromString("175.00"),
 					AsOf:   t1,
 				},
@@ -511,7 +544,7 @@ func TestPlanBalanceAndCreditLimit(t *testing.T) {
 		{
 			name: "stale balance skipped when older than existing as-of",
 			in: PlanInput{
-				Balance: &BalanceInput{
+				Balance: &Balance{
 					Amount: decimal.RequireFromString("100.00"),
 					AsOf:   t0,
 				},
@@ -555,13 +588,13 @@ func TestPlanDeduplication(t *testing.T) {
 			name: "last write wins in deterministic first-seen order",
 			in: PlanInput{
 				Transactions: []IncomingTransaction{
-					{ExternalID: "ext-1", Amount: decimal.RequireFromString("-10.00"), Name: "First", Date: baseTime, Pending: true},
-					{ExternalID: "ext-2", Amount: decimal.RequireFromString("-20.00"), Name: "Second", Date: baseTime},
-					{ExternalID: "ext-1", Amount: decimal.RequireFromString("-15.00"), Name: "Updated First", Date: baseTime, Pending: false},
+					{Transaction: Transaction{ExternalID: "ext-1", Amount: decimal.RequireFromString("-10.00"), Name: "First", Date: baseTime, Pending: true}},
+					{Transaction: Transaction{ExternalID: "ext-2", Amount: decimal.RequireFromString("-20.00"), Name: "Second", Date: baseTime}},
+					{Transaction: Transaction{ExternalID: "ext-1", Amount: decimal.RequireFromString("-15.00"), Name: "Updated First", Date: baseTime, Pending: false}},
 				},
 			},
 			want: SyncPlan{
-				Inserts: []InsertOp{
+				Inserts: []Transaction{
 					{ExternalID: "ext-1", Amount: decimal.RequireFromString("-15.00"), Name: "Updated First", Date: baseTime, Pending: false},
 					{ExternalID: "ext-2", Amount: decimal.RequireFromString("-20.00"), Name: "Second", Date: baseTime},
 				},
@@ -572,8 +605,8 @@ func TestPlanDeduplication(t *testing.T) {
 			name: "later rejection supersedes earlier insert for unlinked transaction",
 			in: PlanInput{
 				Transactions: []IncomingTransaction{
-					{ExternalID: "ext-1", Amount: decimal.RequireFromString("-10.00"), Name: "Temp", Date: baseTime},
-					{ExternalID: "ext-1", Rejected: true},
+					{Transaction: Transaction{ExternalID: "ext-1", Amount: decimal.RequireFromString("-10.00"), Name: "Temp", Date: baseTime}},
+					{Transaction: Transaction{ExternalID: "ext-1"}, Rejected: true},
 				},
 			},
 			want: SyncPlan{},
@@ -581,12 +614,12 @@ func TestPlanDeduplication(t *testing.T) {
 		{
 			name: "later rejection supersedes earlier update for linked transaction",
 			in: PlanInput{
-				Existing: map[string]ExistingTransaction{
-					"ext-1": {ExternalID: "ext-1", TransactionID: txID, Amount: decimal.RequireFromString("-10.00"), Name: "Old", Date: baseTime},
+				Existing: map[string]LinkedTransaction{
+					"ext-1": {Transaction: Transaction{ExternalID: "ext-1", Amount: decimal.RequireFromString("-10.00"), Name: "Old", Date: baseTime}, TransactionID: txID},
 				},
 				Transactions: []IncomingTransaction{
-					{ExternalID: "ext-1", Amount: decimal.RequireFromString("-12.00"), Name: "New", Date: baseTime},
-					{ExternalID: "ext-1", Rejected: true},
+					{Transaction: Transaction{ExternalID: "ext-1", Amount: decimal.RequireFromString("-12.00"), Name: "New", Date: baseTime}},
+					{Transaction: Transaction{ExternalID: "ext-1"}, Rejected: true},
 				},
 			},
 			want: SyncPlan{
@@ -600,12 +633,12 @@ func TestPlanDeduplication(t *testing.T) {
 			name: "later normal transaction supersedes earlier rejection",
 			in: PlanInput{
 				Transactions: []IncomingTransaction{
-					{ExternalID: "ext-1", Rejected: true},
-					{ExternalID: "ext-1", Amount: decimal.RequireFromString("-10.00"), Name: "Restored", Date: baseTime},
+					{Transaction: Transaction{ExternalID: "ext-1"}, Rejected: true},
+					{Transaction: Transaction{ExternalID: "ext-1", Amount: decimal.RequireFromString("-10.00"), Name: "Restored", Date: baseTime}},
 				},
 			},
 			want: SyncPlan{
-				Inserts: []InsertOp{
+				Inserts: []Transaction{
 					{ExternalID: "ext-1", Amount: decimal.RequireFromString("-10.00"), Name: "Restored", Date: baseTime},
 				},
 				Counts: Counts{Inserted: 1},

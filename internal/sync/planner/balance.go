@@ -7,10 +7,8 @@ func (p *SyncPlanner) applyBalance() {
 	if p.in.ExistingBalanceAsOf != nil && p.in.Balance.AsOf.Before(*p.in.ExistingBalanceAsOf) {
 		return
 	}
-	p.plan.Balance = &BalanceOp{
-		Amount: p.in.Balance.Amount,
-		AsOf:   p.in.Balance.AsOf,
-	}
+	bal := *p.in.Balance
+	p.plan.Balance = &bal
 }
 
 func (p *SyncPlanner) applyCreditLimit() {
