@@ -511,7 +511,7 @@ func TestFinanceKitLinkAccount_SameKeyBackupRestoreDeactivatesOldDeviceLink(t *t
 	mockFK.AssertExpectations(t)
 }
 
-func TestFinanceKitLinkAccount_ExistingAccount_AfterUnlinkRestoresAppleInstitutionName(t *testing.T) {
+func TestFinanceKitLinkAccount_ExistingAccount_AfterUnlinkLeavesEmptyInstitutionName(t *testing.T) {
 	newFKID := uuid.Must(uuid.NewV4())
 	keyID := uuid.Must(uuid.NewV4())
 	accID := uuid.Must(uuid.NewV4())
@@ -529,7 +529,7 @@ func TestFinanceKitLinkAccount_ExistingAccount_AfterUnlinkRestoresAppleInstituti
 	mockFK.On("FindAccountLink", mock.Anything, newFKID).Return(nil, nil)
 	mockFK.On("ListAccountLinksByAccountID", mock.Anything, accID).Return([]*fkstore.AccountLink{}, nil)
 	mockFK.On("CreateAccountLink", mock.Anything, mock.MatchedBy(func(l *fkstore.AccountLink) bool {
-		return l.FinanceKitAccountID == newFKID && l.InstitutionName == "Apple"
+		return l.FinanceKitAccountID == newFKID && l.InstitutionName == ""
 	})).Return(nil)
 
 	action := &FinanceKitLinkAccount{

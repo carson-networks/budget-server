@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/gofrs/uuid/v5"
@@ -112,7 +111,7 @@ func (a *FinanceKitLinkAccount) linkNew(ctx context.Context, writer *storage.Wri
 }
 
 func (a *FinanceKitLinkAccount) linkExisting(ctx context.Context, writer *storage.Writer) error {
-	acc, syncRow, err := lockFinanceKitTargetAccount(ctx, writer, a.ExistingAccountID)
+	_, syncRow, err := lockFinanceKitTargetAccount(ctx, writer, a.ExistingAccountID)
 	if err != nil {
 		return err
 	}
@@ -161,7 +160,7 @@ func (a *FinanceKitLinkAccount) linkExisting(ctx context.Context, writer *storag
 		FinanceKitAccountID: a.FinanceKitAccountID,
 		AccountID:           a.ExistingAccountID,
 		APIKeyID:            a.APIKeyID,
-		InstitutionName:     resolveInstitutionName(accountLinks, acc.SubType),
+		InstitutionName:     resolveInstitutionName(accountLinks),
 		NeedsReconcile:      len(accountLinks) > 0,
 		SyncCutoffDate:      syncCutoffDate,
 		PendingInitialSync:  syncCutoffDate == nil,
@@ -271,7 +270,7 @@ func computeSyncCutoffDate(syncRow *syncstore.Sync) *time.Time {
 	return &cutoff
 }
 
-func resolveInstitutionName(accountLinks []*fkstore.AccountLink, subType string) string {
+func resolveInstitutionName(accountLinks []*fkstore.AccountLink) string {
 	for _, link := range accountLinks {
 		if !link.Inactive && link.InstitutionName != "" {
 			return link.InstitutionName
@@ -281,9 +280,6 @@ func resolveInstitutionName(accountLinks []*fkstore.AccountLink, subType string)
 		if link.InstitutionName != "" {
 			return link.InstitutionName
 		}
-	}
-	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(subType)), "apple_") {
-		return "Apple"
 	}
 	return ""
 }
