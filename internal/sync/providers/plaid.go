@@ -185,6 +185,7 @@ func normalizePlaidTransaction(t plaidclient.SyncTransaction) (planner.IncomingT
 			Name:         t.Name,
 			MerchantName: t.MerchantName,
 			Date:         date,
+			Pending:      t.Pending,
 		},
 	}, nil
 }
@@ -211,16 +212,8 @@ func (p *PlaidProvider) fetchAllPages(ctx context.Context, item *plaidstore.Plai
 			return nil, nil, nil, "", syncErr
 		}
 
-		for _, t := range result.Added {
-			if !t.Pending {
-				added = append(added, t)
-			}
-		}
-		for _, t := range result.Modified {
-			if !t.Pending {
-				modified = append(modified, t)
-			}
-		}
+		added = append(added, result.Added...)
+		modified = append(modified, result.Modified...)
 		removed = append(removed, result.Removed...)
 
 		cursor = result.NextCursor
