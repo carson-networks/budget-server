@@ -83,7 +83,7 @@ func (c *ConnectServer) Serve() {
 		Addr:              ":" + c.Port,
 		Handler:           handler,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      5 * time.Minute,
 		IdleTimeout:       10 * time.Second,
 		ReadHeaderTimeout: 10 * time.Second,
 	}

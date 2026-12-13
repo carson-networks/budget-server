@@ -15,6 +15,10 @@ import (
 
 var ErrSyncInProgress = errors.New("sync already in progress")
 
+type IOrchestrator interface {
+	Sync(ctx context.Context, accountIDs []uuid.UUID) error
+}
+
 type IStorage interface {
 	Read() *storage.Reader
 	Write(ctx context.Context) (*storage.Writer, error)
