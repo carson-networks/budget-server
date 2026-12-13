@@ -2,14 +2,18 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
+	"sync/atomic"
 
 	"github.com/carson-networks/budget-server/internal/operator/actions"
 	"github.com/carson-networks/budget-server/internal/storage"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/gofrs/uuid/v5"
 )
+
+var ErrSyncInProgress = errors.New("sync already in progress")
 
 type IStorage interface {
 	Read() *storage.Reader
@@ -19,6 +23,7 @@ type IStorage interface {
 type Orchestrator struct {
 	registry *Registry
 	storage  IStorage
+	running  atomic.Bool
 }
 
 func NewOrchestrator(registry *Registry, storage IStorage) *Orchestrator {
@@ -29,6 +34,11 @@ func NewOrchestrator(registry *Registry, storage IStorage) *Orchestrator {
 }
 
 func (o *Orchestrator) Sync(ctx context.Context, accountIDs []uuid.UUID) error {
+	if !o.running.CompareAndSwap(false, true) {
+		return ErrSyncInProgress
+	}
+	defer o.running.Store(false)
+
 	reader := o.storage.Read()
 
 	var syncs []*syncstore.Sync
