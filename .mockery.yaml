@@ -25,6 +25,15 @@ packages:
   github.com/carson-networks/budget-server/internal/storage/account:
     interfaces:
       IAccountTable:
+  github.com/carson-networks/budget-server/internal/storage/plaid:
+    interfaces:
+      IPlaidReader:
+  github.com/carson-networks/budget-server/internal/storage/sync:
+    interfaces:
+      ISyncReader:
   github.com/carson-networks/budget-server/internal/storage/transaction:
     interfaces:
       ITransactionTable:
+  github.com/carson-networks/budget-server/internal/sync:
+    interfaces:
+      IOrchestrator:

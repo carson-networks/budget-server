@@ -12,5 +12,5 @@ type Deps struct {
 	Storage      *storage.Storage
 	Operator     operator.IProcessor
 	PlaidClient  *plaidclient.Client
-	Orchestrator *budgetsync.Orchestrator
+	Orchestrator budgetsync.IOrchestrator
 }

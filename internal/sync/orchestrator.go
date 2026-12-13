@@ -2,14 +2,22 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
+	"sync/atomic"
 
 	"github.com/carson-networks/budget-server/internal/operator/actions"
 	"github.com/carson-networks/budget-server/internal/storage"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/gofrs/uuid/v5"
 )
+
+var ErrSyncInProgress = errors.New("sync already in progress")
+
+type IOrchestrator interface {
+	Sync(ctx context.Context, accountIDs []uuid.UUID) error
+}
 
 type IStorage interface {
 	Read() *storage.Reader
@@ -19,6 +27,7 @@ type IStorage interface {
 type Orchestrator struct {
 	registry *Registry
 	storage  IStorage
+	running  atomic.Bool
 }
 
 func NewOrchestrator(registry *Registry, storage IStorage) *Orchestrator {
@@ -29,6 +38,11 @@ func NewOrchestrator(registry *Registry, storage IStorage) *Orchestrator {
 }
 
 func (o *Orchestrator) Sync(ctx context.Context, accountIDs []uuid.UUID) error {
+	if !o.running.CompareAndSwap(false, true) {
+		return ErrSyncInProgress
+	}
+	defer o.running.Store(false)
+
 	reader := o.storage.Read()
 
 	var syncs []*syncstore.Sync
@@ -50,35 +64,34 @@ func (o *Orchestrator) Sync(ctx context.Context, accountIDs []uuid.UUID) error {
 		byType[s.SyncType] = append(byType[s.SyncType], s.AccountID)
 	}
 
+	var errs []error
 	for syncType, ids := range byType {
 		provider, ok := o.registry.Get(syncType)
 		if !ok {
 			return fmt.Errorf("no provider registered for sync type %d", syncType)
 		}
 
-		syncResult, err := provider.Sync(ctx, reader, ids)
-		if err != nil {
-			return fmt.Errorf("provider sync (type %d): %w", syncType, err)
-		}
-		if syncResult == nil || (len(syncResult.ByAccount) == 0 && len(syncResult.OnSuccess) == 0) {
-			continue
-		}
+		syncResult, providerErr := provider.Sync(ctx, reader, ids)
+		if syncResult != nil && (len(syncResult.ByAccount) > 0 || len(syncResult.OnSuccess) > 0) {
+			accountIDs := sortedAccountIDs(syncResult.ByAccount)
+			for _, accountID := range accountIDs {
+				if err := o.executeActions(ctx, syncResult.ByAccount[accountID]); err != nil {
+					return fmt.Errorf("applying sync for account %s: %w", accountID, err)
+				}
+			}
 
-		accountIDs := sortedAccountIDs(syncResult.ByAccount)
-		for _, accountID := range accountIDs {
-			if err := o.executeActions(ctx, syncResult.ByAccount[accountID]); err != nil {
-				return fmt.Errorf("applying sync for account %s: %w", accountID, err)
+			if len(syncResult.OnSuccess) > 0 {
+				if err := o.executeActions(ctx, syncResult.OnSuccess); err != nil {
+					return fmt.Errorf("post-sync actions (type %d): %w", syncType, err)
+				}
 			}
 		}
-
-		if len(syncResult.OnSuccess) > 0 {
-			if err := o.executeActions(ctx, syncResult.OnSuccess); err != nil {
-				return fmt.Errorf("post-sync actions (type %d): %w", syncType, err)
-			}
+		if providerErr != nil {
+			errs = append(errs, fmt.Errorf("provider sync (type %d): %w", syncType, providerErr))
 		}
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
 
 func (o *Orchestrator) executeActions(ctx context.Context, actions []actions.IAction) error {

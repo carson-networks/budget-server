@@ -17,9 +17,9 @@ type Reader struct {
 	Transactions *transaction.Reader
 	Categories   *category.Reader
 	Budgets      *budget.Reader
-	Plaid        *plaidstore.Reader
+	Plaid        plaidstore.IPlaidReader
 	FinanceKit   *fkstore.Reader
-	Sync         *syncstore.Reader
+	Sync         syncstore.ISyncReader
 	APIKeys      *apikeystore.Reader
 }
 
