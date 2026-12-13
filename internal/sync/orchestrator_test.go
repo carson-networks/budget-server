@@ -2,17 +2,17 @@ package sync_test
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/gofrs/uuid/v5"
-	"github.com/stephenafamo/scan"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/carson-networks/budget-server/internal/operator/actions"
 	"github.com/carson-networks/budget-server/internal/storage"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
@@ -49,55 +49,24 @@ func (p *stubSyncProvider) calls() []uuid.UUID {
 	return out
 }
 
-type fakeSyncRows struct {
-	rows []syncRow
-	idx  int
+type fakeTx struct {
+	commits   atomic.Int32
+	rollbacks atomic.Int32
 }
 
-type syncRow struct {
-	accountID uuid.UUID
-	syncType  int16
-	createdAt time.Time
-	updatedAt time.Time
-}
-
-func (r *fakeSyncRows) Close() error { return nil }
-func (r *fakeSyncRows) Err() error   { return nil }
-func (r *fakeSyncRows) Columns() ([]string, error) {
-	return []string{"account_id", "sync_type", "created_at", "updated_at"}, nil
-}
-func (r *fakeSyncRows) Next() bool {
-	if r.idx >= len(r.rows) {
-		return false
-	}
-	r.idx++
-	return true
-}
-func (r *fakeSyncRows) Scan(dest ...any) error {
-	row := r.rows[r.idx-1]
-	*(dest[0].(*uuid.UUID)) = row.accountID
-	*(dest[1].(*int16)) = row.syncType
-	*(dest[2].(*time.Time)) = row.createdAt
-	*(dest[3].(*time.Time)) = row.updatedAt
+func (t *fakeTx) Commit(_ context.Context) error {
+	t.commits.Add(1)
 	return nil
 }
 
-type fakeSyncExecutor struct {
-	rows      []syncRow
-	execCalls atomic.Int32
-}
-
-func (e *fakeSyncExecutor) QueryContext(_ context.Context, _ string, _ ...any) (scan.Rows, error) {
-	return &fakeSyncRows{rows: e.rows}, nil
-}
-
-func (e *fakeSyncExecutor) ExecContext(_ context.Context, _ string, _ ...any) (sql.Result, error) {
-	e.execCalls.Add(1)
-	return nil, nil
+func (t *fakeTx) Rollback(_ context.Context) error {
+	t.rollbacks.Add(1)
+	return nil
 }
 
 type fakeSyncStorage struct {
 	reader     *storage.Reader
+	tx         *fakeTx
 	readCalls  atomic.Int32
 	writeCalls atomic.Int32
 }
@@ -109,21 +78,23 @@ func (s *fakeSyncStorage) Read() *storage.Reader {
 
 func (s *fakeSyncStorage) Write(_ context.Context) (*storage.Writer, error) {
 	s.writeCalls.Add(1)
+	if s.tx != nil {
+		return storage.NewWriterForTestWithTx(s.tx), nil
+	}
 	return storage.NewWriterForTest(), nil
 }
 
 func TestOrchestrator_SyncAll_PlaidAndFinanceKitSucceeds(t *testing.T) {
 	plaidAccID := uuid.Must(uuid.NewV4())
 	fkAccID := uuid.Must(uuid.NewV4())
-	now := time.Now().UTC()
 
-	exec := &fakeSyncExecutor{
-		rows: []syncRow{
-			{accountID: plaidAccID, syncType: int16(syncstore.SyncType_Plaid), createdAt: now, updatedAt: now},
-			{accountID: fkAccID, syncType: int16(syncstore.SyncType_FinanceKit), createdAt: now, updatedAt: now},
-		},
-	}
-	store := &fakeSyncStorage{reader: storage.NewReader(exec)}
+	mockSync := syncstore.NewMockISyncReader(t)
+	mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
+		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+		{AccountID: fkAccID, SyncType: syncstore.SyncType_FinanceKit},
+	}, nil)
+
+	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
 
 	plaidStub := &stubSyncProvider{syncType: syncstore.SyncType_Plaid}
 	registry := budgetsync.NewRegistry()
@@ -135,19 +106,17 @@ func TestOrchestrator_SyncAll_PlaidAndFinanceKitSucceeds(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []uuid.UUID{plaidAccID}, plaidStub.calls())
 	assert.Equal(t, int32(0), store.writeCalls.Load())
-	assert.Equal(t, int32(0), exec.execCalls.Load())
 }
 
 func TestOrchestrator_Sync_FinanceKitOnlyIsNoOp(t *testing.T) {
 	fkAccID := uuid.Must(uuid.NewV4())
-	now := time.Now().UTC()
 
-	exec := &fakeSyncExecutor{
-		rows: []syncRow{
-			{accountID: fkAccID, syncType: int16(syncstore.SyncType_FinanceKit), createdAt: now, updatedAt: now},
-		},
-	}
-	store := &fakeSyncStorage{reader: storage.NewReader(exec)}
+	mockSync := syncstore.NewMockISyncReader(t)
+	mockSync.EXPECT().ListByAccountIDs(mock.Anything, []uuid.UUID{fkAccID}).Return([]*syncstore.Sync{
+		{AccountID: fkAccID, SyncType: syncstore.SyncType_FinanceKit},
+	}, nil)
+
+	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
 
 	plaidStub := &stubSyncProvider{syncType: syncstore.SyncType_Plaid}
 	registry := budgetsync.NewRegistry()
@@ -159,19 +128,17 @@ func TestOrchestrator_Sync_FinanceKitOnlyIsNoOp(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, plaidStub.calls())
 	assert.Equal(t, int32(0), store.writeCalls.Load())
-	assert.Equal(t, int32(0), exec.execCalls.Load())
 }
 
 func TestOrchestrator_Sync_ConcurrentReturnsErrSyncInProgress(t *testing.T) {
 	plaidAccID := uuid.Must(uuid.NewV4())
-	now := time.Now().UTC()
 
-	exec := &fakeSyncExecutor{
-		rows: []syncRow{
-			{accountID: plaidAccID, syncType: int16(syncstore.SyncType_Plaid), createdAt: now, updatedAt: now},
-		},
-	}
-	store := &fakeSyncStorage{reader: storage.NewReader(exec)}
+	mockSync := syncstore.NewMockISyncReader(t)
+	mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
+		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+	}, nil).Times(2)
+
+	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
 
 	started := make(chan struct{})
 	release := make(chan struct{})
@@ -211,4 +178,43 @@ func TestOrchestrator_Sync_ConcurrentReturnsErrSyncInProgress(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int32(2), store.readCalls.Load())
 	assert.Len(t, plaidStub.calls(), 2)
+}
+
+func TestOrchestrator_Sync_AppliesPartialResultBeforeReturningProviderError(t *testing.T) {
+	goodAccID := uuid.Must(uuid.NewV4())
+
+	mockSync := syncstore.NewMockISyncReader(t)
+	mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
+		{AccountID: goodAccID, SyncType: syncstore.SyncType_Plaid},
+	}, nil)
+
+	tx := &fakeTx{}
+	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}, tx: tx}
+
+	accountAction := actions.NewMockIAction(t)
+	accountAction.EXPECT().Perform(mock.Anything, mock.Anything).Return(nil).Once()
+	cursorAction := actions.NewMockIAction(t)
+	cursorAction.EXPECT().Perform(mock.Anything, mock.Anything).Return(nil).Once()
+	providerErr := errors.New("one plaid item failed")
+
+	plaidStub := &stubSyncProvider{
+		syncType: syncstore.SyncType_Plaid,
+		syncFn: func(_ context.Context, _ *storage.Reader, _ []uuid.UUID) (*budgetsync.SyncResult, error) {
+			return &budgetsync.SyncResult{
+				ByAccount: map[uuid.UUID][]actions.IAction{
+					goodAccID: {accountAction},
+				},
+				OnSuccess: []actions.IAction{cursorAction},
+			}, providerErr
+		},
+	}
+
+	registry := budgetsync.NewRegistry()
+	registry.Register(plaidStub)
+
+	orchestrator := budgetsync.NewOrchestrator(registry, store)
+	err := orchestrator.Sync(context.Background(), nil)
+	require.ErrorIs(t, err, providerErr)
+	assert.Equal(t, int32(2), tx.commits.Load())
+	assert.Equal(t, int32(0), tx.rollbacks.Load())
 }

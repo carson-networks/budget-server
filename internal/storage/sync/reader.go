@@ -10,6 +10,14 @@ import (
 	"github.com/stephenafamo/bob"
 )
 
+// ISyncReader defines the sync read operations used by the orchestrator and handlers.
+type ISyncReader interface {
+	FindByAccountID(ctx context.Context, accountID uuid.UUID) (*Sync, error)
+	ListAll(ctx context.Context) ([]*Sync, error)
+	ListByAccountIDs(ctx context.Context, accountIDs []uuid.UUID) ([]*Sync, error)
+	ListByType(ctx context.Context, syncType SyncType) ([]*Sync, error)
+}
+
 type Reader struct {
 	exec bob.Executor
 }

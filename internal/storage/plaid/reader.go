@@ -11,6 +11,18 @@ import (
 	"github.com/stephenafamo/bob/types/pgtypes"
 )
 
+// IPlaidReader defines the plaid read operations used by sync providers and handlers.
+type IPlaidReader interface {
+	FindItemByID(ctx context.Context, id uuid.UUID) (*PlaidItem, error)
+	FindItemByPlaidID(ctx context.Context, plaidItemID string) (*PlaidItem, error)
+	ListItems(ctx context.Context) ([]*PlaidItem, error)
+	ListItemsWithLinks(ctx context.Context) ([]*PlaidItem, error)
+	ListItemsForSync(ctx context.Context, accountIDs []uuid.UUID) ([]*PlaidItem, error)
+	ListAccountLinksByAccountIDs(ctx context.Context, accountIDs []uuid.UUID) ([]*AccountLink, error)
+	ListAccountLinksByItemID(ctx context.Context, itemID uuid.UUID) ([]*AccountLink, error)
+	FindTransactionLinksByIDs(ctx context.Context, plaidTxnIDs []string) (map[string]*TransactionLink, error)
+}
+
 type Reader struct {
 	exec bob.Executor
 }

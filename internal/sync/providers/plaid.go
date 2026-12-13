@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -46,14 +47,15 @@ func (p *PlaidProvider) Sync(ctx context.Context, reader *storage.Reader, accoun
 
 	byAccount := make(map[uuid.UUID][]actions.IAction)
 	var onSuccess []actions.IAction
+	var errs []error
 
 	for _, item := range items {
 		if err := p.syncItem(ctx, reader, item, byAccount, &onSuccess); err != nil {
-			return nil, err
+			errs = append(errs, err)
 		}
 	}
 
-	return &budgetsync.SyncResult{ByAccount: byAccount, OnSuccess: onSuccess}, nil
+	return &budgetsync.SyncResult{ByAccount: byAccount, OnSuccess: onSuccess}, errors.Join(errs...)
 }
 
 func (p *PlaidProvider) syncItem(ctx context.Context, reader *storage.Reader, item *plaidstore.PlaidItem, byAccount map[uuid.UUID][]actions.IAction, onSuccess *[]actions.IAction) error {
@@ -71,7 +73,7 @@ func (p *PlaidProvider) syncItem(ctx context.Context, reader *storage.Reader, it
 		return fmt.Errorf("fetching plaid sync pages for item %s: %w", item.ID, err)
 	}
 
-	syncByAccount := make(map[uuid.UUID]*actions.PlaidSync)
+	syncByAccount := make(map[uuid.UUID]*actions.PlaidSync, len(links))
 	getSync := func(internalAccID uuid.UUID, plaidAccID string) *actions.PlaidSync {
 		s, ok := syncByAccount[internalAccID]
 		if !ok {
@@ -82,6 +84,10 @@ func (p *PlaidProvider) syncItem(ctx context.Context, reader *storage.Reader, it
 			syncByAccount[internalAccID] = s
 		}
 		return s
+	}
+	// Seed every linked account so zero-change syncs still touch last_synced_at.
+	for _, link := range links {
+		getSync(link.AccountID, link.PlaidAccountID)
 	}
 
 	for _, t := range append(added, modified...) {
