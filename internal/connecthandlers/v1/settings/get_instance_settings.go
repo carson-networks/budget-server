@@ -19,7 +19,7 @@ func (s *Service) GetInstanceSettings(ctx context.Context, _ *pb.GetInstanceSett
 
 // loadInstanceSettings loads every instance namespace; add new namespaces here.
 func (s *Service) loadInstanceSettings(ctx context.Context) (*pb.InstanceSettings, error) {
-	syncSettings, err := settings.LoadInstance(ctx, s.reader(), settings.DefaultSyncSettings())
+	syncSettings, err := settings.LoadInstance(ctx, s.Storage.Read().Settings, settings.DefaultSyncSettings())
 	if err != nil {
 		return nil, err
 	}

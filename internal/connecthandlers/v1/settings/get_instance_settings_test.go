@@ -13,18 +13,26 @@ import (
 	"github.com/carson-networks/budget-server/internal/connecthandlers/v1"
 	"github.com/carson-networks/budget-server/internal/operator"
 	"github.com/carson-networks/budget-server/internal/settings"
+	"github.com/carson-networks/budget-server/internal/storage"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
 
-func newService(op operator.IProcessor, reader settingsstore.ISettingsReader, n *settings.Notifier) *Service {
-	return &Service{Deps: connecthandlers.Deps{Operator: op, Notifier: n}, Reader: reader}
+// newService wires reader in as the storage reader's Settings; a nil reader leaves Storage unset so any read fails the test.
+func newService(t *testing.T, op operator.IProcessor, reader settingsstore.ISettingsReader, n *settings.Notifier) *Service {
+	deps := connecthandlers.Deps{Operator: op, Notifier: n}
+	if reader != nil {
+		store := connecthandlers.NewMockIStorage(t)
+		store.EXPECT().Read().Return(&storage.Reader{Settings: reader})
+		deps.Storage = store
+	}
+	return &Service{Deps: deps}
 }
 
 func TestGetInstanceSettings_ReturnsDefaultsWhenNothingSaved(t *testing.T) {
 	reader := settingsstore.NewMockISettingsReader(t)
 	reader.EXPECT().GetInstance(mock.Anything, "sync").Return(nil, nil).Once()
 
-	res, err := newService(nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
+	res, err := newService(t, nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
 
 	require.NoError(t, err)
 	require.NotNil(t, res.GetSettings().GetSync())
@@ -40,7 +48,7 @@ func TestGetInstanceSettings_ReflectsSavedValue(t *testing.T) {
 		Value:     []byte(`{"enabled":true,"interval_minutes":60,"timeout_minutes":10}`),
 	}, nil).Once()
 
-	res, err := newService(nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
+	res, err := newService(t, nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
 
 	require.NoError(t, err)
 	assert.True(t, res.GetSettings().GetSync().GetEnabled())
@@ -52,7 +60,7 @@ func TestGetInstanceSettings_ReaderErrorIsInternal(t *testing.T) {
 	reader := settingsstore.NewMockISettingsReader(t)
 	reader.EXPECT().GetInstance(mock.Anything, "sync").Return(nil, assert.AnError).Once()
 
-	_, err := newService(nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
+	_, err := newService(t, nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
 
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInternal, connect.CodeOf(err))
