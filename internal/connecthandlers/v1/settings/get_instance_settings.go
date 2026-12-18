@@ -12,7 +12,7 @@ import (
 func (s *Service) GetInstanceSettings(ctx context.Context, _ *pb.GetInstanceSettingsRequest) (*pb.GetInstanceSettingsResponse, error) {
 	out, err := s.loadInstanceSettings(ctx)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, "failed to load instance settings").WithCause(err)
+		return nil, connect.NewError(connect.CodeInternal, err.Error()).WithCause(err)
 	}
 	return &pb.GetInstanceSettingsResponse{Settings: out}, nil
 }
