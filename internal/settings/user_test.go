@@ -29,7 +29,7 @@ func (testUserSettings) userScope()        {}
 
 func TestLoadUser_MissingRowReturnsDefaults(t *testing.T) {
 	reader := settingsstore.NewMockISettingsReader(t)
-	reader.On("GetUser", mock.Anything, testUserID, "ui").Return(nil, nil).Once()
+	reader.EXPECT().GetUser(mock.Anything, testUserID, "ui").Return(nil, nil).Once()
 	defaults := testUserSettings{Theme: "light", Page: 1}
 
 	got, err := LoadUser(context.Background(), reader, testUserID, defaults)
@@ -40,7 +40,7 @@ func TestLoadUser_MissingRowReturnsDefaults(t *testing.T) {
 
 func TestLoadUser_MissingFieldKeepsDefault(t *testing.T) {
 	reader := settingsstore.NewMockISettingsReader(t)
-	reader.On("GetUser", mock.Anything, testUserID, "ui").Return(&settingsstore.UserSetting{
+	reader.EXPECT().GetUser(mock.Anything, testUserID, "ui").Return(&settingsstore.UserSetting{
 		UserID:    testUserID,
 		Namespace: "ui",
 		Value:     []byte(`{"theme":"dark"}`),
@@ -55,9 +55,9 @@ func TestLoadUser_MissingFieldKeepsDefault(t *testing.T) {
 func TestSaveUser_RoundTrip(t *testing.T) {
 	var stored []byte
 	op := operator.NewMockIProcessor(t)
-	op.On("Process", mock.Anything, mock.AnythingOfType("*actions.SetUserSettings")).
-		Run(func(args mock.Arguments) {
-			a := args.Get(1).(*actions.SetUserSettings)
+	op.EXPECT().Process(mock.Anything, mock.AnythingOfType("*actions.SetUserSettings")).
+		Run(func(_ context.Context, action actions.IAction) {
+			a := action.(*actions.SetUserSettings)
 			assert.Equal(t, testUserID, a.UserID)
 			assert.Equal(t, "ui", a.Namespace)
 			stored = a.Value
@@ -71,7 +71,7 @@ func TestSaveUser_RoundTrip(t *testing.T) {
 	assert.Len(t, ch, 1)
 
 	reader := settingsstore.NewMockISettingsReader(t)
-	reader.On("GetUser", mock.Anything, testUserID, "ui").Return(&settingsstore.UserSetting{
+	reader.EXPECT().GetUser(mock.Anything, testUserID, "ui").Return(&settingsstore.UserSetting{
 		UserID: testUserID, Namespace: "ui", Value: stored,
 	}, nil).Once()
 	got, err := LoadUser(context.Background(), reader, testUserID, testUserSettings{Theme: "light", Page: 1})

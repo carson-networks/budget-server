@@ -34,11 +34,7 @@ func (r *Reader) GetInstance(ctx context.Context, namespace string) (*InstanceSe
 		}
 		return nil, err
 	}
-	return &InstanceSetting{
-		Namespace: row.Namespace,
-		Value:     row.Value.Val,
-		UpdatedAt: row.UpdatedAt,
-	}, nil
+	return bobInstanceSettingToModel(row), nil
 }
 
 // GetUser returns the user's setting for the namespace, or nil if none is stored.
@@ -50,10 +46,5 @@ func (r *Reader) GetUser(ctx context.Context, userID uuid.UUID, namespace string
 		}
 		return nil, err
 	}
-	return &UserSetting{
-		UserID:    row.UserID,
-		Namespace: row.Namespace,
-		Value:     row.Value.Val,
-		UpdatedAt: row.UpdatedAt,
-	}, nil
+	return bobUserSettingToModel(row), nil
 }

@@ -1,7 +1,6 @@
 package settings_test
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -53,7 +52,7 @@ func TestSyncSettings_Validate(t *testing.T) {
 			err := settings.SyncSettings{Enabled: tt.enabled, IntervalMinutes: tt.interval, TimeoutMinutes: tt.timeout}.Validate()
 			if tt.wantErr {
 				require.Error(t, err)
-				assert.True(t, errors.Is(err, settings.ErrInvalid))
+				assert.ErrorIs(t, err, settings.ErrInvalid)
 				return
 			}
 			assert.NoError(t, err)
