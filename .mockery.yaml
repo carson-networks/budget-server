@@ -15,6 +15,7 @@ packages:
       IFinanceKitWriter:
       ISyncWriter:
       IAPIKeyWriter:
+      ISettingsWriter:
   github.com/carson-networks/budget-server/internal/operator:
     interfaces:
       IStorage:
@@ -28,6 +29,9 @@ packages:
   github.com/carson-networks/budget-server/internal/storage/plaid:
     interfaces:
       IPlaidReader:
+  github.com/carson-networks/budget-server/internal/storage/settings:
+    interfaces:
+      ISettingsReader:
   github.com/carson-networks/budget-server/internal/storage/sync:
     interfaces:
       ISyncReader:

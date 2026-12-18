@@ -10,6 +10,7 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage/category"
 	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
 	plaidstore "github.com/carson-networks/budget-server/internal/storage/plaid"
+	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/carson-networks/budget-server/internal/storage/transaction"
 	"github.com/gofrs/uuid/v5"
@@ -98,6 +99,14 @@ type IAPIKeyWriter interface {
 	TouchLastUsed(ctx context.Context, id uuid.UUID, usedAt time.Time, minInterval time.Duration) error
 }
 
+// ISettingsWriter defines the settings read and write operations used by actions.
+type ISettingsWriter interface {
+	GetInstance(ctx context.Context, namespace string) (*settingsstore.InstanceSetting, error)
+	GetUser(ctx context.Context, userID uuid.UUID, namespace string) (*settingsstore.UserSetting, error)
+	UpsertInstance(ctx context.Context, namespace string, value []byte) error
+	UpsertUser(ctx context.Context, userID uuid.UUID, namespace string, value []byte) error
+}
+
 // txRunner is the minimal interface for transaction commit/rollback.
 // bob.Tx satisfies this interface. Used to allow mocking in tests.
 type txRunner interface {
@@ -115,6 +124,7 @@ type Writer struct {
 	FinanceKit  IFinanceKitWriter
 	Sync        ISyncWriter
 	APIKeys     IAPIKeyWriter
+	Settings    ISettingsWriter
 }
 
 func NewWriter(tx bob.Tx) Writer {
@@ -128,6 +138,7 @@ func NewWriter(tx bob.Tx) Writer {
 		FinanceKit:  fkstore.NewWriter(tx),
 		Sync:        syncstore.NewWriter(tx),
 		APIKeys:     apikeystore.NewWriter(tx),
+		Settings:    settingsstore.NewWriter(tx),
 	}
 }
 
@@ -140,6 +151,7 @@ func NewWriterForTest() *Writer {
 	mockFinanceKit := &MockIFinanceKitWriter{}
 	mockSync := &MockISyncWriter{}
 	mockAPIKeys := &MockIAPIKeyWriter{}
+	mockSettings := &MockISettingsWriter{}
 	return &Writer{
 		Account:     mockAccount,
 		Transaction: mockTxn,
@@ -149,6 +161,7 @@ func NewWriterForTest() *Writer {
 		FinanceKit:  mockFinanceKit,
 		Sync:        mockSync,
 		APIKeys:     mockAPIKeys,
+		Settings:    mockSettings,
 	}
 }
 

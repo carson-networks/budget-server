@@ -23,11 +23,13 @@ func Where[Q psql.Filterable]() struct {
 	Categories                 categoryWhere[Q]
 	FinancekitAccountLinks     financekitAccountLinkWhere[Q]
 	FinancekitTransactionLinks financekitTransactionLinkWhere[Q]
+	InstanceSettings           instanceSettingWhere[Q]
 	PlaidAccountLinks          plaidAccountLinkWhere[Q]
 	PlaidItems                 plaidItemWhere[Q]
 	PlaidTransactionLinks      plaidTransactionLinkWhere[Q]
 	Syncs                      syncWhere[Q]
 	Transactions               transactionWhere[Q]
+	UserSettings               userSettingWhere[Q]
 } {
 	return struct {
 		Accounts                   accountWhere[Q]
@@ -36,11 +38,13 @@ func Where[Q psql.Filterable]() struct {
 		Categories                 categoryWhere[Q]
 		FinancekitAccountLinks     financekitAccountLinkWhere[Q]
 		FinancekitTransactionLinks financekitTransactionLinkWhere[Q]
+		InstanceSettings           instanceSettingWhere[Q]
 		PlaidAccountLinks          plaidAccountLinkWhere[Q]
 		PlaidItems                 plaidItemWhere[Q]
 		PlaidTransactionLinks      plaidTransactionLinkWhere[Q]
 		Syncs                      syncWhere[Q]
 		Transactions               transactionWhere[Q]
+		UserSettings               userSettingWhere[Q]
 	}{
 		Accounts:                   buildAccountWhere[Q](Accounts.Columns),
 		APIKeys:                    buildAPIKeyWhere[Q](APIKeys.Columns),
@@ -48,10 +52,12 @@ func Where[Q psql.Filterable]() struct {
 		Categories:                 buildCategoryWhere[Q](Categories.Columns),
 		FinancekitAccountLinks:     buildFinancekitAccountLinkWhere[Q](FinancekitAccountLinks.Columns),
 		FinancekitTransactionLinks: buildFinancekitTransactionLinkWhere[Q](FinancekitTransactionLinks.Columns),
+		InstanceSettings:           buildInstanceSettingWhere[Q](InstanceSettings.Columns),
 		PlaidAccountLinks:          buildPlaidAccountLinkWhere[Q](PlaidAccountLinks.Columns),
 		PlaidItems:                 buildPlaidItemWhere[Q](PlaidItems.Columns),
 		PlaidTransactionLinks:      buildPlaidTransactionLinkWhere[Q](PlaidTransactionLinks.Columns),
 		Syncs:                      buildSyncWhere[Q](Syncs.Columns),
 		Transactions:               buildTransactionWhere[Q](Transactions.Columns),
+		UserSettings:               buildUserSettingWhere[Q](UserSettings.Columns),
 	}
 }

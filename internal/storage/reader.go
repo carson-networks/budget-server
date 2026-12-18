@@ -7,6 +7,7 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage/category"
 	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
 	plaidstore "github.com/carson-networks/budget-server/internal/storage/plaid"
+	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/carson-networks/budget-server/internal/storage/transaction"
 	"github.com/stephenafamo/bob"
@@ -21,6 +22,7 @@ type Reader struct {
 	FinanceKit   *fkstore.Reader
 	Sync         syncstore.ISyncReader
 	APIKeys      *apikeystore.Reader
+	Settings     settingsstore.ISettingsReader
 }
 
 func NewReader(exec bob.Executor) *Reader {
@@ -33,5 +35,6 @@ func NewReader(exec bob.Executor) *Reader {
 		FinanceKit:   fkstore.NewReader(exec),
 		Sync:         syncstore.NewReader(exec),
 		APIKeys:      apikeystore.NewReader(exec),
+		Settings:     settingsstore.NewReader(exec),
 	}
 }
