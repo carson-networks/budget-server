@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package settings.v1;
+
+option go_package = "github.com/carson-networks/budget-server/internal/connecthandlers/gen/settings/v1";
+
+service SettingsService {
+  rpc GetInstanceSettings(GetInstanceSettingsRequest) returns (GetInstanceSettingsResponse);
+  rpc UpdateInstanceSettings(UpdateInstanceSettingsRequest) returns (UpdateInstanceSettingsResponse);
+}
+
+message SyncSettings {
+  bool enabled = 1;
+  int32 interval_minutes = 2;
+  int32 timeout_minutes = 3;
+}
+
+// One field per instance namespace; every field is always populated (defaults when unsaved).
+message InstanceSettings {
+  SyncSettings sync = 1;
+}
+
+message GetInstanceSettingsRequest {}
+
+message GetInstanceSettingsResponse {
+  InstanceSettings settings = 1;
+}
+
+// Replaces exactly one namespace's document.
+message UpdateInstanceSettingsRequest {
+  oneof namespace {
+    SyncSettings sync = 1;
+  }
+}
+
+message UpdateInstanceSettingsResponse {
+  InstanceSettings settings = 1;
+}

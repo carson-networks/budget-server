@@ -18,6 +18,7 @@ import (
 	category "github.com/carson-networks/budget-server/internal/connecthandlers/gen/category/v1"
 	financekit "github.com/carson-networks/budget-server/internal/connecthandlers/gen/financekit/v1"
 	plaid "github.com/carson-networks/budget-server/internal/connecthandlers/gen/plaid/v1"
+	settingspb "github.com/carson-networks/budget-server/internal/connecthandlers/gen/settings/v1"
 	transaction "github.com/carson-networks/budget-server/internal/connecthandlers/gen/transaction/v1"
 )
 
@@ -41,6 +42,7 @@ func TestConnectServer_AuthRouting(t *testing.T) {
 	budgetClient := budget.NewBudgetServiceClient(baseClient)
 	plaidClient := plaid.NewPlaidServiceClient(baseClient)
 	apiKeyClient := apikey.NewAPIKeyServiceClient(baseClient)
+	settingsClient := settingspb.NewSettingsServiceClient(baseClient)
 	financeKitClient := financekit.NewFinanceKitServiceClient(baseClient)
 
 	for _, tc := range []struct {
@@ -100,6 +102,14 @@ func TestConnectServer_AuthRouting(t *testing.T) {
 			name: "APIKeyService does not require auth",
 			call: func() error {
 				_, err := apiKeyClient.RevokeAPIKey(ctx, &apikey.RevokeAPIKeyRequest{})
+				return err
+			},
+			wantCode: connect.CodeInvalidArgument,
+		},
+		{
+			name: "SettingsService does not require auth",
+			call: func() error {
+				_, err := settingsClient.UpdateInstanceSettings(ctx, &settingspb.UpdateInstanceSettingsRequest{})
 				return err
 			},
 			wantCode: connect.CodeInvalidArgument,
