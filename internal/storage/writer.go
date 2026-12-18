@@ -101,10 +101,10 @@ type IAPIKeyWriter interface {
 
 // ISettingsWriter defines the settings read and write operations used by actions.
 type ISettingsWriter interface {
-	GetInstance(ctx context.Context, namespace string) (*settingsstore.InstanceSetting, error)
-	GetUser(ctx context.Context, userID uuid.UUID, namespace string) (*settingsstore.UserSetting, error)
-	UpsertInstance(ctx context.Context, namespace string, value []byte) error
-	UpsertUser(ctx context.Context, userID uuid.UUID, namespace string, value []byte) error
+	GetInstance(ctx context.Context, namespace settingsstore.Namespace) (*settingsstore.InstanceSetting, error)
+	GetUser(ctx context.Context, userID uuid.UUID, namespace settingsstore.Namespace) (*settingsstore.UserSetting, error)
+	UpsertInstance(ctx context.Context, namespace settingsstore.Namespace, value []byte) error
+	UpsertUser(ctx context.Context, userID uuid.UUID, namespace settingsstore.Namespace, value []byte) error
 }
 
 // txRunner is the minimal interface for transaction commit/rollback.

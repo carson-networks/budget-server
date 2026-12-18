@@ -48,7 +48,7 @@ func (_m *MockISettingsReader) EXPECT() *MockISettingsReader_Expecter {
 }
 
 // GetInstance provides a mock function for the type MockISettingsReader
-func (_mock *MockISettingsReader) GetInstance(ctx context.Context, namespace string) (*InstanceSetting, error) {
+func (_mock *MockISettingsReader) GetInstance(ctx context.Context, namespace Namespace) (*InstanceSetting, error) {
 	ret := _mock.Called(ctx, namespace)
 
 	if len(ret) == 0 {
@@ -57,17 +57,17 @@ func (_mock *MockISettingsReader) GetInstance(ctx context.Context, namespace str
 
 	var r0 *InstanceSetting
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*InstanceSetting, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, Namespace) (*InstanceSetting, error)); ok {
 		return returnFunc(ctx, namespace)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *InstanceSetting); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, Namespace) *InstanceSetting); ok {
 		r0 = returnFunc(ctx, namespace)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*InstanceSetting)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, Namespace) error); ok {
 		r1 = returnFunc(ctx, namespace)
 	} else {
 		r1 = ret.Error(1)
@@ -82,20 +82,20 @@ type MockISettingsReader_GetInstance_Call struct {
 
 // GetInstance is a helper method to define mock.On call
 //   - ctx context.Context
-//   - namespace string
+//   - namespace Namespace
 func (_e *MockISettingsReader_Expecter) GetInstance(ctx any, namespace any) *MockISettingsReader_GetInstance_Call {
 	return &MockISettingsReader_GetInstance_Call{Call: _e.mock.On("GetInstance", ctx, namespace)}
 }
 
-func (_c *MockISettingsReader_GetInstance_Call) Run(run func(ctx context.Context, namespace string)) *MockISettingsReader_GetInstance_Call {
+func (_c *MockISettingsReader_GetInstance_Call) Run(run func(ctx context.Context, namespace Namespace)) *MockISettingsReader_GetInstance_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 string
+		var arg1 Namespace
 		if args[1] != nil {
-			arg1 = args[1].(string)
+			arg1 = args[1].(Namespace)
 		}
 		run(
 			arg0,
@@ -110,13 +110,13 @@ func (_c *MockISettingsReader_GetInstance_Call) Return(instanceSetting *Instance
 	return _c
 }
 
-func (_c *MockISettingsReader_GetInstance_Call) RunAndReturn(run func(ctx context.Context, namespace string) (*InstanceSetting, error)) *MockISettingsReader_GetInstance_Call {
+func (_c *MockISettingsReader_GetInstance_Call) RunAndReturn(run func(ctx context.Context, namespace Namespace) (*InstanceSetting, error)) *MockISettingsReader_GetInstance_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // GetUser provides a mock function for the type MockISettingsReader
-func (_mock *MockISettingsReader) GetUser(ctx context.Context, userID uuid.UUID, namespace string) (*UserSetting, error) {
+func (_mock *MockISettingsReader) GetUser(ctx context.Context, userID uuid.UUID, namespace Namespace) (*UserSetting, error) {
 	ret := _mock.Called(ctx, userID, namespace)
 
 	if len(ret) == 0 {
@@ -125,17 +125,17 @@ func (_mock *MockISettingsReader) GetUser(ctx context.Context, userID uuid.UUID,
 
 	var r0 *UserSetting
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string) (*UserSetting, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, Namespace) (*UserSetting, error)); ok {
 		return returnFunc(ctx, userID, namespace)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string) *UserSetting); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, Namespace) *UserSetting); ok {
 		r0 = returnFunc(ctx, userID, namespace)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*UserSetting)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, string) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, Namespace) error); ok {
 		r1 = returnFunc(ctx, userID, namespace)
 	} else {
 		r1 = ret.Error(1)
@@ -151,12 +151,12 @@ type MockISettingsReader_GetUser_Call struct {
 // GetUser is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID uuid.UUID
-//   - namespace string
+//   - namespace Namespace
 func (_e *MockISettingsReader_Expecter) GetUser(ctx any, userID any, namespace any) *MockISettingsReader_GetUser_Call {
 	return &MockISettingsReader_GetUser_Call{Call: _e.mock.On("GetUser", ctx, userID, namespace)}
 }
 
-func (_c *MockISettingsReader_GetUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, namespace string)) *MockISettingsReader_GetUser_Call {
+func (_c *MockISettingsReader_GetUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, namespace Namespace)) *MockISettingsReader_GetUser_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -166,9 +166,9 @@ func (_c *MockISettingsReader_GetUser_Call) Run(run func(ctx context.Context, us
 		if args[1] != nil {
 			arg1 = args[1].(uuid.UUID)
 		}
-		var arg2 string
+		var arg2 Namespace
 		if args[2] != nil {
-			arg2 = args[2].(string)
+			arg2 = args[2].(Namespace)
 		}
 		run(
 			arg0,
@@ -184,7 +184,7 @@ func (_c *MockISettingsReader_GetUser_Call) Return(userSetting *UserSetting, err
 	return _c
 }
 
-func (_c *MockISettingsReader_GetUser_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID, namespace string) (*UserSetting, error)) *MockISettingsReader_GetUser_Call {
+func (_c *MockISettingsReader_GetUser_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID, namespace Namespace) (*UserSetting, error)) *MockISettingsReader_GetUser_Call {
 	_c.Call.Return(run)
 	return _c
 }

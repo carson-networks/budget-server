@@ -26,10 +26,10 @@ func NewWriter(tx bob.Tx) *Writer {
 }
 
 // UpsertInstance inserts or replaces the namespace's document; updated_at is set by the database default.
-func (w *Writer) UpsertInstance(ctx context.Context, namespace string, value []byte) error {
+func (w *Writer) UpsertInstance(ctx context.Context, namespace Namespace, value []byte) error {
 	_, err := bobgen.InstanceSettings.Insert(
 		&bobgen.InstanceSettingSetter{
-			Namespace: omit.From(namespace),
+			Namespace: omit.From(string(namespace)),
 			Value:     omit.From(types.NewJSON(json.RawMessage(value))),
 		},
 		im.OnConflict("namespace").DoUpdate(im.SetExcluded("value", "updated_at")),
@@ -38,11 +38,11 @@ func (w *Writer) UpsertInstance(ctx context.Context, namespace string, value []b
 }
 
 // UpsertUser inserts or replaces the user's document for the namespace; updated_at is set by the database default.
-func (w *Writer) UpsertUser(ctx context.Context, userID uuid.UUID, namespace string, value []byte) error {
+func (w *Writer) UpsertUser(ctx context.Context, userID uuid.UUID, namespace Namespace, value []byte) error {
 	_, err := bobgen.UserSettings.Insert(
 		&bobgen.UserSettingSetter{
 			UserID:    omit.From(userID),
-			Namespace: omit.From(namespace),
+			Namespace: omit.From(string(namespace)),
 			Value:     omit.From(types.NewJSON(json.RawMessage(value))),
 		},
 		im.OnConflict("user_id", "namespace").DoUpdate(im.SetExcluded("value", "updated_at")),
