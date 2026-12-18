@@ -22,16 +22,16 @@ func TestUpdateInstanceSettings_PersistsNotifiesAndReturnsNewValue(t *testing.T)
 	op.EXPECT().Process(mock.Anything, mock.AnythingOfType("*actions.SetInstanceSettings")).
 		Run(func(_ context.Context, action actions.IAction) {
 			a := action.(*actions.SetInstanceSettings)
-			assert.Equal(t, "sync", a.Namespace)
+			assert.Equal(t, settingsstore.Namespace_Sync, a.Namespace)
 			stored = a.Value
 		}).Return(nil).Once()
 	reader := settingsstore.NewMockISettingsReader(t)
-	reader.EXPECT().GetInstance(mock.Anything, "sync").
-		RunAndReturn(func(context.Context, string) (*settingsstore.InstanceSetting, error) {
-			return &settingsstore.InstanceSetting{Namespace: "sync", Value: stored}, nil
+	reader.EXPECT().GetInstance(mock.Anything, settingsstore.Namespace_Sync).
+		RunAndReturn(func(context.Context, settingsstore.Namespace) (*settingsstore.InstanceSetting, error) {
+			return &settingsstore.InstanceSetting{Namespace: settingsstore.Namespace_Sync, Value: stored}, nil
 		}).Once()
 	n := settings.NewNotifier()
-	ch, unsub := n.Subscribe("sync")
+	ch, unsub := n.Subscribe(settingsstore.Namespace_Sync)
 	defer unsub()
 
 	res, err := newService(t, op, reader, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
@@ -49,7 +49,7 @@ func TestUpdateInstanceSettings_PersistsNotifiesAndReturnsNewValue(t *testing.T)
 func TestUpdateInstanceSettings_InvalidIntervalIsInvalidArgumentAndNotSaved(t *testing.T) {
 	op := operator.NewMockIProcessor(t)
 	n := settings.NewNotifier()
-	ch, unsub := n.Subscribe("sync")
+	ch, unsub := n.Subscribe(settingsstore.Namespace_Sync)
 	defer unsub()
 
 	_, err := newService(t, op, nil, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
@@ -74,7 +74,7 @@ func TestUpdateInstanceSettings_OperatorErrorIsInternalAndDoesNotNotify(t *testi
 	op := operator.NewMockIProcessor(t)
 	op.EXPECT().Process(mock.Anything, mock.AnythingOfType("*actions.SetInstanceSettings")).Return(assert.AnError).Once()
 	n := settings.NewNotifier()
-	ch, unsub := n.Subscribe("sync")
+	ch, unsub := n.Subscribe(settingsstore.Namespace_Sync)
 	defer unsub()
 
 	_, err := newService(t, op, nil, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
