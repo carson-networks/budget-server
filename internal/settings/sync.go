@@ -14,7 +14,7 @@ const (
 	maxSyncTimeoutMinutes  = 60
 )
 
-// SyncSettings configures automatic sync. It is the instance namespace settingsstore.Namespace_Sync.
+// SyncSettings configures automatic sync. It is the instance namespace settingsstore.InstanceNamespace_Sync.
 type SyncSettings struct {
 	Enabled         bool `json:"enabled"`
 	IntervalMinutes int  `json:"interval_minutes"`
@@ -26,7 +26,9 @@ func DefaultSyncSettings() SyncSettings {
 	return SyncSettings{Enabled: false, IntervalMinutes: 360, TimeoutMinutes: 5}
 }
 
-func (SyncSettings) Namespace() settingsstore.Namespace { return settingsstore.Namespace_Sync }
+func (SyncSettings) Namespace() settingsstore.InstanceNamespace {
+	return settingsstore.InstanceNamespace_Sync
+}
 
 func (SyncSettings) instanceScope() {}
 

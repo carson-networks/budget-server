@@ -12,7 +12,7 @@ import (
 // SetUserSettings replaces one user's JSON document for a namespace.
 type SetUserSettings struct {
 	UserID    uuid.UUID
-	Namespace settingsstore.Namespace
+	Namespace settingsstore.UserNamespace
 	Value     []byte
 
 	IAction

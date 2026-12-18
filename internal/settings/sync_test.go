@@ -14,7 +14,7 @@ import (
 func TestDefaultSyncSettings(t *testing.T) {
 	d := settings.DefaultSyncSettings()
 	assert.Equal(t, settings.SyncSettings{Enabled: false, IntervalMinutes: 360, TimeoutMinutes: 5}, d)
-	assert.Equal(t, settingsstore.Namespace_Sync, d.Namespace())
+	assert.Equal(t, settingsstore.InstanceNamespace_Sync, d.Namespace())
 	assert.NoError(t, d.Validate())
 }
 
