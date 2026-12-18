@@ -18,9 +18,9 @@ func (s *Service) UpdateInstanceSettings(ctx context.Context, req *pb.UpdateInst
 	switch ns := req.GetNamespace().(type) {
 	case *pb.UpdateInstanceSettingsRequest_Sync:
 		if logData != nil {
-			logData.AddData("namespace", settings.SyncSettings{}.Namespace())
+			logData.AddData("namespace", "sync")
 		}
-		err = settings.SaveInstance(ctx, s.Operator, s.Notifier, fromProtoSync(ns.Sync))
+		err = settings.UpdateSyncSettings(ctx, s.Operator, s.Notifier, fromProtoSync(ns.Sync))
 	default:
 		return nil, connect.NewError(connect.CodeInvalidArgument, "a settings namespace is required")
 	}

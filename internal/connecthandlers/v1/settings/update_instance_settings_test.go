@@ -17,21 +17,21 @@ import (
 )
 
 func TestUpdateInstanceSettings_PersistsNotifiesAndReturnsNewValue(t *testing.T) {
-	var stored []byte
+	want := settingsstore.SyncSettings{Enabled: true, IntervalMinutes: 60, TimeoutMinutes: 10}
+	var stored settingsstore.SyncSettings
+
 	op := operator.NewMockIProcessor(t)
-	op.EXPECT().Process(mock.Anything, mock.AnythingOfType("*actions.SetInstanceSettings")).
+	op.EXPECT().Process(mock.Anything, &actions.UpdateSyncSettings{Settings: want}).
 		Run(func(_ context.Context, action actions.IAction) {
-			a := action.(*actions.SetInstanceSettings)
-			assert.Equal(t, settingsstore.InstanceNamespace_Sync, a.Namespace)
-			stored = a.Value
+			stored = action.(*actions.UpdateSyncSettings).Settings
 		}).Return(nil).Once()
-	reader := settingsstore.NewMockISettingsReader(t)
-	reader.EXPECT().GetInstance(mock.Anything, settingsstore.InstanceNamespace_Sync).
-		RunAndReturn(func(context.Context, settingsstore.InstanceNamespace) (*settingsstore.InstanceSetting, error) {
-			return &settingsstore.InstanceSetting{Namespace: settingsstore.InstanceNamespace_Sync, Value: stored}, nil
+	reader := settingsstore.NewMockIInstanceSettingsReader(t)
+	reader.EXPECT().GetSync(mock.Anything).
+		RunAndReturn(func(context.Context) (settingsstore.SyncSettings, error) {
+			return stored, nil
 		}).Once()
 	n := settings.NewNotifier()
-	ch, unsub := n.SubscribeInstance(settingsstore.InstanceNamespace_Sync)
+	ch, unsub := n.SubscribeSync()
 	defer unsub()
 
 	res, err := newService(t, op, reader, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
@@ -39,7 +39,7 @@ func TestUpdateInstanceSettings_PersistsNotifiesAndReturnsNewValue(t *testing.T)
 	})
 
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"enabled":true,"interval_minutes":60,"timeout_minutes":10}`, string(stored))
+	assert.Equal(t, want, stored)
 	assert.True(t, res.GetSettings().GetSync().GetEnabled())
 	assert.Equal(t, int32(60), res.GetSettings().GetSync().GetIntervalMinutes())
 	assert.Equal(t, int32(10), res.GetSettings().GetSync().GetTimeoutMinutes())
@@ -49,7 +49,7 @@ func TestUpdateInstanceSettings_PersistsNotifiesAndReturnsNewValue(t *testing.T)
 func TestUpdateInstanceSettings_InvalidIntervalIsInvalidArgumentAndNotSaved(t *testing.T) {
 	op := operator.NewMockIProcessor(t)
 	n := settings.NewNotifier()
-	ch, unsub := n.SubscribeInstance(settingsstore.InstanceNamespace_Sync)
+	ch, unsub := n.SubscribeSync()
 	defer unsub()
 
 	_, err := newService(t, op, nil, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
@@ -71,10 +71,11 @@ func TestUpdateInstanceSettings_MissingNamespaceIsInvalidArgument(t *testing.T) 
 }
 
 func TestUpdateInstanceSettings_OperatorErrorIsInternalAndDoesNotNotify(t *testing.T) {
+	cfg := settingsstore.SyncSettings{IntervalMinutes: 60, TimeoutMinutes: 5}
 	op := operator.NewMockIProcessor(t)
-	op.EXPECT().Process(mock.Anything, mock.AnythingOfType("*actions.SetInstanceSettings")).Return(assert.AnError).Once()
+	op.EXPECT().Process(mock.Anything, &actions.UpdateSyncSettings{Settings: cfg}).Return(assert.AnError).Once()
 	n := settings.NewNotifier()
-	ch, unsub := n.SubscribeInstance(settingsstore.InstanceNamespace_Sync)
+	ch, unsub := n.SubscribeSync()
 	defer unsub()
 
 	_, err := newService(t, op, nil, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{

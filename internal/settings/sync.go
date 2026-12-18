@@ -1,11 +1,17 @@
 package settings
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"time"
 
+	"github.com/carson-networks/budget-server/internal/operator"
+	"github.com/carson-networks/budget-server/internal/operator/actions"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
+
+// ErrInvalid wraps validation failures returned by setting validators.
+var ErrInvalid = errors.New("invalid setting")
 
 const (
 	minSyncIntervalMinutes = 15
@@ -14,26 +20,9 @@ const (
 	maxSyncTimeoutMinutes  = 60
 )
 
-// SyncSettings configures automatic sync. It is the instance namespace settingsstore.InstanceNamespace_Sync.
-type SyncSettings struct {
-	Enabled         bool `json:"enabled"`
-	IntervalMinutes int  `json:"interval_minutes"`
-	TimeoutMinutes  int  `json:"timeout_minutes"`
-}
-
-// DefaultSyncSettings leaves automatic sync off so a fresh stack never polls Plaid.
-func DefaultSyncSettings() SyncSettings {
-	return SyncSettings{Enabled: false, IntervalMinutes: 360, TimeoutMinutes: 5}
-}
-
-func (SyncSettings) Namespace() settingsstore.InstanceNamespace {
-	return settingsstore.InstanceNamespace_Sync
-}
-
-func (SyncSettings) instanceScope() {}
-
-// Validate bounds the interval even when disabled so a typo cannot hammer Plaid later, and keeps each run shorter than the interval.
-func (s SyncSettings) Validate() error {
+// ValidateSyncSettings bounds the interval even when disabled so a typo cannot hammer Plaid later,
+// and keeps each run shorter than the interval.
+func ValidateSyncSettings(s settingsstore.SyncSettings) error {
 	if s.IntervalMinutes < minSyncIntervalMinutes || s.IntervalMinutes > maxSyncIntervalMinutes {
 		return fmt.Errorf("%w: interval_minutes must be between %d and %d", ErrInvalid, minSyncIntervalMinutes, maxSyncIntervalMinutes)
 	}
@@ -46,6 +35,14 @@ func (s SyncSettings) Validate() error {
 	return nil
 }
 
-func (s SyncSettings) Interval() time.Duration { return time.Duration(s.IntervalMinutes) * time.Minute }
-
-func (s SyncSettings) Timeout() time.Duration { return time.Duration(s.TimeoutMinutes) * time.Minute }
+// UpdateSyncSettings validates cfg, persists it through op, and notifies subscribers only after commit succeeds.
+func UpdateSyncSettings(ctx context.Context, op operator.IProcessor, notifier *Notifier, cfg settingsstore.SyncSettings) error {
+	if err := ValidateSyncSettings(cfg); err != nil {
+		return err
+	}
+	if err := op.Process(ctx, &actions.UpdateSyncSettings{Settings: cfg}); err != nil {
+		return err
+	}
+	notifier.NotifySync()
+	return nil
+}

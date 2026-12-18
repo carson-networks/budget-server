@@ -17,20 +17,20 @@ import (
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
 
-// newService wires reader in as the storage reader's Settings; a nil reader leaves Storage unset so any read fails the test.
-func newService(t *testing.T, op operator.IProcessor, reader settingsstore.ISettingsReader, n *settings.Notifier) *Service {
+// newService wires reader in as the storage reader's InstanceSettings; a nil reader leaves Storage unset so any read fails the test.
+func newService(t *testing.T, op operator.IProcessor, reader settingsstore.IInstanceSettingsReader, n *settings.Notifier) *Service {
 	deps := connecthandlers.Deps{Operator: op, Notifier: n}
 	if reader != nil {
 		store := connecthandlers.NewMockIStorage(t)
-		store.EXPECT().Read().Return(&storage.Reader{Settings: reader})
+		store.EXPECT().Read().Return(&storage.Reader{InstanceSettings: reader})
 		deps.Storage = store
 	}
 	return &Service{Deps: deps}
 }
 
 func TestGetInstanceSettings_ReturnsDefaultsWhenNothingSaved(t *testing.T) {
-	reader := settingsstore.NewMockISettingsReader(t)
-	reader.EXPECT().GetInstance(mock.Anything, settingsstore.InstanceNamespace_Sync).Return(nil, nil).Once()
+	reader := settingsstore.NewMockIInstanceSettingsReader(t)
+	reader.EXPECT().GetSync(mock.Anything).Return(settingsstore.DefaultSyncSettings(), nil).Once()
 
 	res, err := newService(t, nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
 
@@ -42,10 +42,11 @@ func TestGetInstanceSettings_ReturnsDefaultsWhenNothingSaved(t *testing.T) {
 }
 
 func TestGetInstanceSettings_ReflectsSavedValue(t *testing.T) {
-	reader := settingsstore.NewMockISettingsReader(t)
-	reader.EXPECT().GetInstance(mock.Anything, settingsstore.InstanceNamespace_Sync).Return(&settingsstore.InstanceSetting{
-		Namespace: settingsstore.InstanceNamespace_Sync,
-		Value:     []byte(`{"enabled":true,"interval_minutes":60,"timeout_minutes":10}`),
+	reader := settingsstore.NewMockIInstanceSettingsReader(t)
+	reader.EXPECT().GetSync(mock.Anything).Return(settingsstore.SyncSettings{
+		Enabled:         true,
+		IntervalMinutes: 60,
+		TimeoutMinutes:  10,
 	}, nil).Once()
 
 	res, err := newService(t, nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
@@ -57,8 +58,8 @@ func TestGetInstanceSettings_ReflectsSavedValue(t *testing.T) {
 }
 
 func TestGetInstanceSettings_ReaderErrorIsInternal(t *testing.T) {
-	reader := settingsstore.NewMockISettingsReader(t)
-	reader.EXPECT().GetInstance(mock.Anything, settingsstore.InstanceNamespace_Sync).Return(nil, assert.AnError).Once()
+	reader := settingsstore.NewMockIInstanceSettingsReader(t)
+	reader.EXPECT().GetSync(mock.Anything).Return(settingsstore.SyncSettings{}, assert.AnError).Once()
 
 	_, err := newService(t, nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
 

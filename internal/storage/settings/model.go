@@ -1,53 +1,32 @@
 package settings
 
-import (
-	"time"
+import "time"
 
-	"github.com/gofrs/uuid/v5"
+// instanceNamespaceSync is stored as-is in instance_settings.namespace; never rename without a migration.
+const instanceNamespaceSync = "sync"
 
-	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
-)
-
-// InstanceNamespace identifies an instance settings document; consumers use these constants, never raw strings.
-// Values are stored as-is in the namespace column, so never rename one without a migration.
-type InstanceNamespace string
-
-const (
-	InstanceNamespace_Sync InstanceNamespace = "sync"
-)
-
-// UserNamespace identifies a user settings document; consumers use these constants, never raw strings.
-// Constants are added here alongside the first user namespace; values are stored as-is in the namespace column.
-type UserNamespace string
-
-// InstanceSetting is one namespace's settings document; Value is raw JSON that this package does not decode.
-type InstanceSetting struct {
-	Namespace InstanceNamespace
-	Value     []byte
-	UpdatedAt time.Time
+// SyncSettings holds instance-level automatic scheduled sync configuration.
+type SyncSettings struct {
+	Enabled         bool `json:"enabled"`
+	IntervalMinutes int  `json:"interval_minutes"`
+	TimeoutMinutes  int  `json:"timeout_minutes"`
 }
 
-// UserSetting is one user's settings document for a namespace; Value is raw JSON that this package does not decode.
-type UserSetting struct {
-	UserID    uuid.UUID
-	Namespace UserNamespace
-	Value     []byte
-	UpdatedAt time.Time
-}
-
-func bobInstanceSettingToModel(row *bobgen.InstanceSetting) *InstanceSetting {
-	return &InstanceSetting{
-		Namespace: InstanceNamespace(row.Namespace),
-		Value:     row.Value.Val,
-		UpdatedAt: row.UpdatedAt,
+// DefaultSyncSettings returns the defaults used when no sync settings row exists or fields are omitted.
+func DefaultSyncSettings() SyncSettings {
+	return SyncSettings{
+		Enabled:         false,
+		IntervalMinutes: 360,
+		TimeoutMinutes:  5,
 	}
 }
 
-func bobUserSettingToModel(row *bobgen.UserSetting) *UserSetting {
-	return &UserSetting{
-		UserID:    row.UserID,
-		Namespace: UserNamespace(row.Namespace),
-		Value:     row.Value.Val,
-		UpdatedAt: row.UpdatedAt,
-	}
+// Interval returns IntervalMinutes as a time.Duration.
+func (s SyncSettings) Interval() time.Duration {
+	return time.Duration(s.IntervalMinutes) * time.Minute
+}
+
+// Timeout returns TimeoutMinutes as a time.Duration.
+func (s SyncSettings) Timeout() time.Duration {
+	return time.Duration(s.TimeoutMinutes) * time.Minute
 }

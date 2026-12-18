@@ -6,7 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/carson-networks/budget-server/internal/settings"
-	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
 
 func pending(ch <-chan struct{}) int {
@@ -21,57 +20,54 @@ func pending(ch <-chan struct{}) int {
 	}
 }
 
-const testOtherInstanceNamespace settingsstore.InstanceNamespace = "other"
-
-func TestNotifier_NotifyReachesOnlyMatchingNamespace(t *testing.T) {
+func TestNotifier_NotifySync(t *testing.T) {
 	n := settings.NewNotifier()
-	syncCh, unsubSync := n.SubscribeInstance(settingsstore.InstanceNamespace_Sync)
-	defer unsubSync()
-	otherCh, unsubOther := n.SubscribeInstance(testOtherInstanceNamespace)
-	defer unsubOther()
+	ch, unsub := n.SubscribeSync()
+	defer unsub()
 
-	n.NotifyInstance(settingsstore.InstanceNamespace_Sync)
+	n.NotifySync()
 
-	assert.Equal(t, 1, pending(syncCh))
-	assert.Equal(t, 0, pending(otherCh))
+	assert.Equal(t, 1, pending(ch))
+}
+
+func TestNotifier_NotifySyncReachesMultipleSubscribers(t *testing.T) {
+	n := settings.NewNotifier()
+	ch1, unsub1 := n.SubscribeSync()
+	defer unsub1()
+	ch2, unsub2 := n.SubscribeSync()
+	defer unsub2()
+
+	n.NotifySync()
+
+	assert.Equal(t, 1, pending(ch1))
+	assert.Equal(t, 1, pending(ch2))
 }
 
 func TestNotifier_RepeatedNotifiesCollapseAndNeverBlock(t *testing.T) {
 	n := settings.NewNotifier()
-	ch, unsub := n.SubscribeInstance(settingsstore.InstanceNamespace_Sync)
+	ch, unsub := n.SubscribeSync()
 	defer unsub()
 
-	n.NotifyInstance(settingsstore.InstanceNamespace_Sync)
-	n.NotifyInstance(settingsstore.InstanceNamespace_Sync)
-	n.NotifyInstance(settingsstore.InstanceNamespace_Sync)
+	n.NotifySync()
+	n.NotifySync()
+	n.NotifySync()
 
 	assert.Equal(t, 1, pending(ch))
 }
 
 func TestNotifier_UnsubscribeStopsSignals(t *testing.T) {
 	n := settings.NewNotifier()
-	ch, unsub := n.SubscribeInstance(settingsstore.InstanceNamespace_Sync)
+	ch, unsub := n.SubscribeSync()
 	unsub()
 
-	n.NotifyInstance(settingsstore.InstanceNamespace_Sync)
+	n.NotifySync()
 
 	assert.Equal(t, 0, pending(ch))
 }
 
-func TestNotifier_InstanceAndUserScopesDoNotCollide(t *testing.T) {
-	const sharedUserNamespace settingsstore.UserNamespace = "sync"
-
-	n := settings.NewNotifier()
-	instanceCh, unsubInstance := n.SubscribeInstance(settingsstore.InstanceNamespace_Sync)
-	defer unsubInstance()
-	userCh, unsubUser := n.SubscribeUser(sharedUserNamespace)
-	defer unsubUser()
-
-	n.NotifyInstance(settingsstore.InstanceNamespace_Sync)
-	assert.Equal(t, 1, pending(instanceCh))
-	assert.Equal(t, 0, pending(userCh))
-
-	n.NotifyUser(sharedUserNamespace)
-	assert.Equal(t, 0, pending(instanceCh))
-	assert.Equal(t, 1, pending(userCh))
+func TestNotifier_NilNotifySyncDoesNotPanic(t *testing.T) {
+	var n *settings.Notifier
+	assert.NotPanics(t, func() {
+		n.NotifySync()
+	})
 }

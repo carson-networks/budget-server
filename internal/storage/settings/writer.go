@@ -3,9 +3,9 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/aarondl/opt/omit"
-	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/psql/im"
 	"github.com/stephenafamo/bob/types"
@@ -13,39 +13,34 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
 )
 
-type Writer struct {
+type InstanceWriter struct {
 	tx bob.Tx
-	Reader
+	InstanceReader
 }
 
-func NewWriter(tx bob.Tx) *Writer {
-	return &Writer{
-		tx:   tx,
-		exec: tx,
+func NewInstanceWriter(tx bob.Tx) *InstanceWriter {
+	return &InstanceWriter{
+		tx:             tx,
+		InstanceReader: InstanceReader{exec: tx},
 	}
 }
 
-// UpsertInstance inserts or replaces the namespace's document; updated_at is set by the database default.
-func (w *Writer) UpsertInstance(ctx context.Context, namespace InstanceNamespace, value []byte) error {
-	_, err := bobgen.InstanceSettings.Insert(
-		&bobgen.InstanceSettingSetter{
-			Namespace: omit.From(string(namespace)),
-			Value:     omit.From(types.NewJSON(json.RawMessage(value))),
-		},
-		im.OnConflict("namespace").DoUpdate(im.SetExcluded("value", "updated_at")),
-	).Exec(ctx, w.tx)
-	return err
+// UpdateSync inserts or replaces the sync settings document; updated_at is set by the database default.
+func (w *InstanceWriter) UpdateSync(ctx context.Context, cfg SyncSettings) error {
+	return upsertInstance(ctx, w.tx, instanceNamespaceSync, cfg)
 }
 
-// UpsertUser inserts or replaces the user's document for the namespace; updated_at is set by the database default.
-func (w *Writer) UpsertUser(ctx context.Context, userID uuid.UUID, namespace UserNamespace, value []byte) error {
-	_, err := bobgen.UserSettings.Insert(
-		&bobgen.UserSettingSetter{
-			UserID:    omit.From(userID),
-			Namespace: omit.From(string(namespace)),
-			Value:     omit.From(types.NewJSON(json.RawMessage(value))),
+func upsertInstance(ctx context.Context, tx bob.Tx, namespace string, value any) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Errorf("encode instance setting %q: %w", namespace, err)
+	}
+	_, err = bobgen.InstanceSettings.Insert(
+		&bobgen.InstanceSettingSetter{
+			Namespace: omit.From(namespace),
+			Value:     omit.From(types.NewJSON(json.RawMessage(raw))),
 		},
-		im.OnConflict("user_id", "namespace").DoUpdate(im.SetExcluded("value", "updated_at")),
-	).Exec(ctx, w.tx)
+		im.OnConflict("namespace").DoUpdate(im.SetExcluded("value", "updated_at")),
+	).Exec(ctx, tx)
 	return err
 }
