@@ -20,13 +20,13 @@ type Writer struct {
 
 func NewWriter(tx bob.Tx) *Writer {
 	return &Writer{
-		tx:     tx,
-		Reader: Reader{exec: tx},
+		tx:   tx,
+		exec: tx,
 	}
 }
 
 // UpsertInstance inserts or replaces the namespace's document; updated_at is set by the database default.
-func (w *Writer) UpsertInstance(ctx context.Context, namespace Namespace, value []byte) error {
+func (w *Writer) UpsertInstance(ctx context.Context, namespace InstanceNamespace, value []byte) error {
 	_, err := bobgen.InstanceSettings.Insert(
 		&bobgen.InstanceSettingSetter{
 			Namespace: omit.From(string(namespace)),
@@ -38,7 +38,7 @@ func (w *Writer) UpsertInstance(ctx context.Context, namespace Namespace, value 
 }
 
 // UpsertUser inserts or replaces the user's document for the namespace; updated_at is set by the database default.
-func (w *Writer) UpsertUser(ctx context.Context, userID uuid.UUID, namespace Namespace, value []byte) error {
+func (w *Writer) UpsertUser(ctx context.Context, userID uuid.UUID, namespace UserNamespace, value []byte) error {
 	_, err := bobgen.UserSettings.Insert(
 		&bobgen.UserSettingSetter{
 			UserID:    omit.From(userID),
