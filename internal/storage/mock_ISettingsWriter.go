@@ -49,7 +49,7 @@ func (_m *MockISettingsWriter) EXPECT() *MockISettingsWriter_Expecter {
 }
 
 // GetInstance provides a mock function for the type MockISettingsWriter
-func (_mock *MockISettingsWriter) GetInstance(ctx context.Context, namespace settings.Namespace) (*settings.InstanceSetting, error) {
+func (_mock *MockISettingsWriter) GetInstance(ctx context.Context, namespace settings.InstanceNamespace) (*settings.InstanceSetting, error) {
 	ret := _mock.Called(ctx, namespace)
 
 	if len(ret) == 0 {
@@ -58,17 +58,17 @@ func (_mock *MockISettingsWriter) GetInstance(ctx context.Context, namespace set
 
 	var r0 *settings.InstanceSetting
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, settings.Namespace) (*settings.InstanceSetting, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, settings.InstanceNamespace) (*settings.InstanceSetting, error)); ok {
 		return returnFunc(ctx, namespace)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, settings.Namespace) *settings.InstanceSetting); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, settings.InstanceNamespace) *settings.InstanceSetting); ok {
 		r0 = returnFunc(ctx, namespace)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*settings.InstanceSetting)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, settings.Namespace) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, settings.InstanceNamespace) error); ok {
 		r1 = returnFunc(ctx, namespace)
 	} else {
 		r1 = ret.Error(1)
@@ -83,20 +83,20 @@ type MockISettingsWriter_GetInstance_Call struct {
 
 // GetInstance is a helper method to define mock.On call
 //   - ctx context.Context
-//   - namespace settings.Namespace
+//   - namespace settings.InstanceNamespace
 func (_e *MockISettingsWriter_Expecter) GetInstance(ctx any, namespace any) *MockISettingsWriter_GetInstance_Call {
 	return &MockISettingsWriter_GetInstance_Call{Call: _e.mock.On("GetInstance", ctx, namespace)}
 }
 
-func (_c *MockISettingsWriter_GetInstance_Call) Run(run func(ctx context.Context, namespace settings.Namespace)) *MockISettingsWriter_GetInstance_Call {
+func (_c *MockISettingsWriter_GetInstance_Call) Run(run func(ctx context.Context, namespace settings.InstanceNamespace)) *MockISettingsWriter_GetInstance_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 settings.Namespace
+		var arg1 settings.InstanceNamespace
 		if args[1] != nil {
-			arg1 = args[1].(settings.Namespace)
+			arg1 = args[1].(settings.InstanceNamespace)
 		}
 		run(
 			arg0,
@@ -111,13 +111,13 @@ func (_c *MockISettingsWriter_GetInstance_Call) Return(instanceSetting *settings
 	return _c
 }
 
-func (_c *MockISettingsWriter_GetInstance_Call) RunAndReturn(run func(ctx context.Context, namespace settings.Namespace) (*settings.InstanceSetting, error)) *MockISettingsWriter_GetInstance_Call {
+func (_c *MockISettingsWriter_GetInstance_Call) RunAndReturn(run func(ctx context.Context, namespace settings.InstanceNamespace) (*settings.InstanceSetting, error)) *MockISettingsWriter_GetInstance_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // GetUser provides a mock function for the type MockISettingsWriter
-func (_mock *MockISettingsWriter) GetUser(ctx context.Context, userID uuid.UUID, namespace settings.Namespace) (*settings.UserSetting, error) {
+func (_mock *MockISettingsWriter) GetUser(ctx context.Context, userID uuid.UUID, namespace settings.UserNamespace) (*settings.UserSetting, error) {
 	ret := _mock.Called(ctx, userID, namespace)
 
 	if len(ret) == 0 {
@@ -126,17 +126,17 @@ func (_mock *MockISettingsWriter) GetUser(ctx context.Context, userID uuid.UUID,
 
 	var r0 *settings.UserSetting
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, settings.Namespace) (*settings.UserSetting, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, settings.UserNamespace) (*settings.UserSetting, error)); ok {
 		return returnFunc(ctx, userID, namespace)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, settings.Namespace) *settings.UserSetting); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, settings.UserNamespace) *settings.UserSetting); ok {
 		r0 = returnFunc(ctx, userID, namespace)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*settings.UserSetting)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, settings.Namespace) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, settings.UserNamespace) error); ok {
 		r1 = returnFunc(ctx, userID, namespace)
 	} else {
 		r1 = ret.Error(1)
@@ -152,12 +152,12 @@ type MockISettingsWriter_GetUser_Call struct {
 // GetUser is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID uuid.UUID
-//   - namespace settings.Namespace
+//   - namespace settings.UserNamespace
 func (_e *MockISettingsWriter_Expecter) GetUser(ctx any, userID any, namespace any) *MockISettingsWriter_GetUser_Call {
 	return &MockISettingsWriter_GetUser_Call{Call: _e.mock.On("GetUser", ctx, userID, namespace)}
 }
 
-func (_c *MockISettingsWriter_GetUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, namespace settings.Namespace)) *MockISettingsWriter_GetUser_Call {
+func (_c *MockISettingsWriter_GetUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, namespace settings.UserNamespace)) *MockISettingsWriter_GetUser_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -167,9 +167,9 @@ func (_c *MockISettingsWriter_GetUser_Call) Run(run func(ctx context.Context, us
 		if args[1] != nil {
 			arg1 = args[1].(uuid.UUID)
 		}
-		var arg2 settings.Namespace
+		var arg2 settings.UserNamespace
 		if args[2] != nil {
-			arg2 = args[2].(settings.Namespace)
+			arg2 = args[2].(settings.UserNamespace)
 		}
 		run(
 			arg0,
@@ -185,13 +185,13 @@ func (_c *MockISettingsWriter_GetUser_Call) Return(userSetting *settings.UserSet
 	return _c
 }
 
-func (_c *MockISettingsWriter_GetUser_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID, namespace settings.Namespace) (*settings.UserSetting, error)) *MockISettingsWriter_GetUser_Call {
+func (_c *MockISettingsWriter_GetUser_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID, namespace settings.UserNamespace) (*settings.UserSetting, error)) *MockISettingsWriter_GetUser_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // UpsertInstance provides a mock function for the type MockISettingsWriter
-func (_mock *MockISettingsWriter) UpsertInstance(ctx context.Context, namespace settings.Namespace, value []byte) error {
+func (_mock *MockISettingsWriter) UpsertInstance(ctx context.Context, namespace settings.InstanceNamespace, value []byte) error {
 	ret := _mock.Called(ctx, namespace, value)
 
 	if len(ret) == 0 {
@@ -199,7 +199,7 @@ func (_mock *MockISettingsWriter) UpsertInstance(ctx context.Context, namespace 
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, settings.Namespace, []byte) error); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, settings.InstanceNamespace, []byte) error); ok {
 		r0 = returnFunc(ctx, namespace, value)
 	} else {
 		r0 = ret.Error(0)
@@ -214,21 +214,21 @@ type MockISettingsWriter_UpsertInstance_Call struct {
 
 // UpsertInstance is a helper method to define mock.On call
 //   - ctx context.Context
-//   - namespace settings.Namespace
+//   - namespace settings.InstanceNamespace
 //   - value []byte
 func (_e *MockISettingsWriter_Expecter) UpsertInstance(ctx any, namespace any, value any) *MockISettingsWriter_UpsertInstance_Call {
 	return &MockISettingsWriter_UpsertInstance_Call{Call: _e.mock.On("UpsertInstance", ctx, namespace, value)}
 }
 
-func (_c *MockISettingsWriter_UpsertInstance_Call) Run(run func(ctx context.Context, namespace settings.Namespace, value []byte)) *MockISettingsWriter_UpsertInstance_Call {
+func (_c *MockISettingsWriter_UpsertInstance_Call) Run(run func(ctx context.Context, namespace settings.InstanceNamespace, value []byte)) *MockISettingsWriter_UpsertInstance_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 settings.Namespace
+		var arg1 settings.InstanceNamespace
 		if args[1] != nil {
-			arg1 = args[1].(settings.Namespace)
+			arg1 = args[1].(settings.InstanceNamespace)
 		}
 		var arg2 []byte
 		if args[2] != nil {
@@ -248,13 +248,13 @@ func (_c *MockISettingsWriter_UpsertInstance_Call) Return(err error) *MockISetti
 	return _c
 }
 
-func (_c *MockISettingsWriter_UpsertInstance_Call) RunAndReturn(run func(ctx context.Context, namespace settings.Namespace, value []byte) error) *MockISettingsWriter_UpsertInstance_Call {
+func (_c *MockISettingsWriter_UpsertInstance_Call) RunAndReturn(run func(ctx context.Context, namespace settings.InstanceNamespace, value []byte) error) *MockISettingsWriter_UpsertInstance_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // UpsertUser provides a mock function for the type MockISettingsWriter
-func (_mock *MockISettingsWriter) UpsertUser(ctx context.Context, userID uuid.UUID, namespace settings.Namespace, value []byte) error {
+func (_mock *MockISettingsWriter) UpsertUser(ctx context.Context, userID uuid.UUID, namespace settings.UserNamespace, value []byte) error {
 	ret := _mock.Called(ctx, userID, namespace, value)
 
 	if len(ret) == 0 {
@@ -262,7 +262,7 @@ func (_mock *MockISettingsWriter) UpsertUser(ctx context.Context, userID uuid.UU
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, settings.Namespace, []byte) error); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, settings.UserNamespace, []byte) error); ok {
 		r0 = returnFunc(ctx, userID, namespace, value)
 	} else {
 		r0 = ret.Error(0)
@@ -278,13 +278,13 @@ type MockISettingsWriter_UpsertUser_Call struct {
 // UpsertUser is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID uuid.UUID
-//   - namespace settings.Namespace
+//   - namespace settings.UserNamespace
 //   - value []byte
 func (_e *MockISettingsWriter_Expecter) UpsertUser(ctx any, userID any, namespace any, value any) *MockISettingsWriter_UpsertUser_Call {
 	return &MockISettingsWriter_UpsertUser_Call{Call: _e.mock.On("UpsertUser", ctx, userID, namespace, value)}
 }
 
-func (_c *MockISettingsWriter_UpsertUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, namespace settings.Namespace, value []byte)) *MockISettingsWriter_UpsertUser_Call {
+func (_c *MockISettingsWriter_UpsertUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, namespace settings.UserNamespace, value []byte)) *MockISettingsWriter_UpsertUser_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -294,9 +294,9 @@ func (_c *MockISettingsWriter_UpsertUser_Call) Run(run func(ctx context.Context,
 		if args[1] != nil {
 			arg1 = args[1].(uuid.UUID)
 		}
-		var arg2 settings.Namespace
+		var arg2 settings.UserNamespace
 		if args[2] != nil {
-			arg2 = args[2].(settings.Namespace)
+			arg2 = args[2].(settings.UserNamespace)
 		}
 		var arg3 []byte
 		if args[3] != nil {
@@ -317,7 +317,7 @@ func (_c *MockISettingsWriter_UpsertUser_Call) Return(err error) *MockISettingsW
 	return _c
 }
 
-func (_c *MockISettingsWriter_UpsertUser_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID, namespace settings.Namespace, value []byte) error) *MockISettingsWriter_UpsertUser_Call {
+func (_c *MockISettingsWriter_UpsertUser_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID, namespace settings.UserNamespace, value []byte) error) *MockISettingsWriter_UpsertUser_Call {
 	_c.Call.Return(run)
 	return _c
 }
