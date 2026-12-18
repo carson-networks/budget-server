@@ -9,7 +9,7 @@ import (
 
 // SetInstanceSettings replaces one instance namespace's JSON document.
 type SetInstanceSettings struct {
-	Namespace settingsstore.Namespace
+	Namespace settingsstore.InstanceNamespace
 	Value     []byte
 
 	IAction

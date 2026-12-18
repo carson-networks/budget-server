@@ -8,17 +8,21 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
 )
 
-// Namespace identifies a settings document; consumers use these constants, never raw strings.
+// InstanceNamespace identifies an instance settings document; consumers use these constants, never raw strings.
 // Values are stored as-is in the namespace column, so never rename one without a migration.
-type Namespace string
+type InstanceNamespace string
 
 const (
-	Namespace_Sync Namespace = "sync"
+	InstanceNamespace_Sync InstanceNamespace = "sync"
 )
+
+// UserNamespace identifies a user settings document; consumers use these constants, never raw strings.
+// Constants are added here alongside the first user namespace; values are stored as-is in the namespace column.
+type UserNamespace string
 
 // InstanceSetting is one namespace's settings document; Value is raw JSON that this package does not decode.
 type InstanceSetting struct {
-	Namespace Namespace
+	Namespace InstanceNamespace
 	Value     []byte
 	UpdatedAt time.Time
 }
@@ -26,14 +30,14 @@ type InstanceSetting struct {
 // UserSetting is one user's settings document for a namespace; Value is raw JSON that this package does not decode.
 type UserSetting struct {
 	UserID    uuid.UUID
-	Namespace Namespace
+	Namespace UserNamespace
 	Value     []byte
 	UpdatedAt time.Time
 }
 
 func bobInstanceSettingToModel(row *bobgen.InstanceSetting) *InstanceSetting {
 	return &InstanceSetting{
-		Namespace: Namespace(row.Namespace),
+		Namespace: InstanceNamespace(row.Namespace),
 		Value:     row.Value.Val,
 		UpdatedAt: row.UpdatedAt,
 	}
@@ -42,7 +46,7 @@ func bobInstanceSettingToModel(row *bobgen.InstanceSetting) *InstanceSetting {
 func bobUserSettingToModel(row *bobgen.UserSetting) *UserSetting {
 	return &UserSetting{
 		UserID:    row.UserID,
-		Namespace: Namespace(row.Namespace),
+		Namespace: UserNamespace(row.Namespace),
 		Value:     row.Value.Val,
 		UpdatedAt: row.UpdatedAt,
 	}

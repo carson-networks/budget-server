@@ -17,7 +17,7 @@ import (
 // Internal test package: the user-scope marker is unexported and no production user namespace exists yet.
 
 // testUserNamespace stands in for a user namespace until a real one exists.
-const testUserNamespace settingsstore.Namespace = "test_user"
+const testUserNamespace settingsstore.UserNamespace = "test_user"
 
 var testUserID = uuid.FromStringOrNil("11111111-1111-1111-1111-111111111111")
 
@@ -26,9 +26,9 @@ type testUserSettings struct {
 	Page  int    `json:"page"`
 }
 
-func (testUserSettings) Namespace() settingsstore.Namespace { return testUserNamespace }
-func (testUserSettings) Validate() error                    { return nil }
-func (testUserSettings) userScope()                         {}
+func (testUserSettings) Namespace() settingsstore.UserNamespace { return testUserNamespace }
+func (testUserSettings) Validate() error                        { return nil }
+func (testUserSettings) userScope()                             {}
 
 func TestLoadUser_MissingRowReturnsDefaults(t *testing.T) {
 	reader := settingsstore.NewMockISettingsReader(t)
@@ -66,7 +66,7 @@ func TestSaveUser_RoundTrip(t *testing.T) {
 			stored = a.Value
 		}).Return(nil).Once()
 	n := NewNotifier()
-	ch, unsub := n.Subscribe(testUserNamespace)
+	ch, unsub := n.SubscribeUser(testUserNamespace)
 	defer unsub()
 
 	want := testUserSettings{Theme: "dark", Page: 3}

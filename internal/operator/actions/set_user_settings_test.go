@@ -15,7 +15,7 @@ import (
 )
 
 // testUserNamespace stands in for a user namespace until a real one exists.
-const testUserNamespace settingsstore.Namespace = "test_user"
+const testUserNamespace settingsstore.UserNamespace = "test_user"
 
 func TestSetUserSettings_Upserts(t *testing.T) {
 	userID := uuid.Must(uuid.NewV4())

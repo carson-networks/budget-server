@@ -13,8 +13,8 @@ import (
 
 // ISettingsReader defines the settings read operations used by the settings package.
 type ISettingsReader interface {
-	GetInstance(ctx context.Context, namespace Namespace) (*InstanceSetting, error)
-	GetUser(ctx context.Context, userID uuid.UUID, namespace Namespace) (*UserSetting, error)
+	GetInstance(ctx context.Context, namespace InstanceNamespace) (*InstanceSetting, error)
+	GetUser(ctx context.Context, userID uuid.UUID, namespace UserNamespace) (*UserSetting, error)
 }
 
 type Reader struct {
@@ -26,7 +26,7 @@ func NewReader(exec bob.Executor) *Reader {
 }
 
 // GetInstance returns the instance setting for the namespace, or nil if none is stored.
-func (r *Reader) GetInstance(ctx context.Context, namespace Namespace) (*InstanceSetting, error) {
+func (r *Reader) GetInstance(ctx context.Context, namespace InstanceNamespace) (*InstanceSetting, error) {
 	row, err := bobgen.FindInstanceSetting(ctx, r.exec, string(namespace))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -38,7 +38,7 @@ func (r *Reader) GetInstance(ctx context.Context, namespace Namespace) (*Instanc
 }
 
 // GetUser returns the user's setting for the namespace, or nil if none is stored.
-func (r *Reader) GetUser(ctx context.Context, userID uuid.UUID, namespace Namespace) (*UserSetting, error) {
+func (r *Reader) GetUser(ctx context.Context, userID uuid.UUID, namespace UserNamespace) (*UserSetting, error) {
 	row, err := bobgen.FindUserSetting(ctx, r.exec, userID, string(namespace))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

@@ -19,14 +19,14 @@ var ErrInvalid = errors.New("invalid settings")
 
 // InstanceNamespace is a settings namespace that applies to everyone on the server.
 type InstanceNamespace interface {
-	Namespace() settingsstore.Namespace
+	Namespace() settingsstore.InstanceNamespace
 	Validate() error
 	instanceScope()
 }
 
 // UserNamespace is a settings namespace that belongs to one user.
 type UserNamespace interface {
-	Namespace() settingsstore.Namespace
+	Namespace() settingsstore.UserNamespace
 	Validate() error
 	userScope()
 }
@@ -40,7 +40,7 @@ func LoadInstance[T InstanceNamespace](ctx context.Context, reader settingsstore
 	if row == nil {
 		return defaults, nil
 	}
-	return decodeOver(row.Value, defaults)
+	return decodeOver(string(defaults.Namespace()), row.Value, defaults)
 }
 
 // LoadUser returns the user's stored namespace document decoded over defaults, or defaults when none is stored.
@@ -52,16 +52,14 @@ func LoadUser[T UserNamespace](ctx context.Context, reader settingsstore.ISettin
 	if row == nil {
 		return defaults, nil
 	}
-	return decodeOver(row.Value, defaults)
+	return decodeOver(string(defaults.Namespace()), row.Value, defaults)
 }
 
 // decodeOver decodes into a copy of defaults (T is a struct value) so missing fields keep their defaults.
-func decodeOver[T interface {
-	Namespace() settingsstore.Namespace
-}](raw []byte, defaults T) (T, error) {
+func decodeOver[T any](namespace string, raw []byte, defaults T) (T, error) {
 	out := defaults
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return defaults, fmt.Errorf("decode settings %q: %w", defaults.Namespace(), err)
+		return defaults, fmt.Errorf("decode settings %q: %w", namespace, err)
 	}
 	return out, nil
 }
@@ -78,7 +76,7 @@ func SaveInstance[T InstanceNamespace](ctx context.Context, op operator.IProcess
 	if err := op.Process(ctx, &actions.SetInstanceSettings{Namespace: value.Namespace(), Value: raw}); err != nil {
 		return err
 	}
-	notifier.Notify(value.Namespace())
+	notifier.NotifyInstance(value.Namespace())
 	return nil
 }
 
@@ -94,6 +92,6 @@ func SaveUser[T UserNamespace](ctx context.Context, op operator.IProcessor, noti
 	if err := op.Process(ctx, &actions.SetUserSettings{UserID: userID, Namespace: value.Namespace(), Value: raw}); err != nil {
 		return err
 	}
-	notifier.Notify(value.Namespace())
+	notifier.NotifyUser(value.Namespace())
 	return nil
 }
