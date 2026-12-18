@@ -9,6 +9,7 @@ import (
 	"github.com/carson-networks/budget-server/internal/logging"
 	"github.com/carson-networks/budget-server/internal/operator"
 	plaidclient "github.com/carson-networks/budget-server/internal/plaid"
+	"github.com/carson-networks/budget-server/internal/settings"
 	"github.com/carson-networks/budget-server/internal/storage"
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
 	"github.com/carson-networks/budget-server/internal/sync/providers"
@@ -44,6 +45,7 @@ func main() {
 		PlaidClient:  plaid,
 		Orchestrator: orchestrator,
 		AuthStore:    auth.NewStorageStore(dbStorage),
+		Notifier:     settings.NewNotifier(),
 	}
 	connectSrv.Serve()
 }

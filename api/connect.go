@@ -15,6 +15,7 @@ import (
 	category "github.com/carson-networks/budget-server/internal/connecthandlers/gen/category/v1"
 	financekit "github.com/carson-networks/budget-server/internal/connecthandlers/gen/financekit/v1"
 	plaid "github.com/carson-networks/budget-server/internal/connecthandlers/gen/plaid/v1"
+	settingspb "github.com/carson-networks/budget-server/internal/connecthandlers/gen/settings/v1"
 	transaction "github.com/carson-networks/budget-server/internal/connecthandlers/gen/transaction/v1"
 	"github.com/carson-networks/budget-server/internal/connecthandlers/v1"
 	v1Account "github.com/carson-networks/budget-server/internal/connecthandlers/v1/account"
@@ -23,9 +24,11 @@ import (
 	v1Category "github.com/carson-networks/budget-server/internal/connecthandlers/v1/category"
 	v1FinanceKit "github.com/carson-networks/budget-server/internal/connecthandlers/v1/financekit"
 	v1Plaid "github.com/carson-networks/budget-server/internal/connecthandlers/v1/plaid"
+	v1Settings "github.com/carson-networks/budget-server/internal/connecthandlers/v1/settings"
 	v1Transaction "github.com/carson-networks/budget-server/internal/connecthandlers/v1/transaction"
 	"github.com/carson-networks/budget-server/internal/operator"
 	plaidclient "github.com/carson-networks/budget-server/internal/plaid"
+	"github.com/carson-networks/budget-server/internal/settings"
 	"github.com/carson-networks/budget-server/internal/storage"
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
 )
@@ -38,6 +41,7 @@ type ConnectServer struct {
 	PlaidClient  *plaidclient.Client
 	Orchestrator *budgetsync.Orchestrator
 	AuthStore    auth.Store
+	Notifier     *settings.Notifier
 }
 
 // Handler builds the HTTP handler with all Connect services mounted.
@@ -47,6 +51,7 @@ func (c *ConnectServer) Handler() http.Handler {
 		Operator:     c.Operator,
 		PlaidClient:  c.PlaidClient,
 		Orchestrator: c.Orchestrator,
+		Notifier:     c.Notifier,
 	}
 
 	accountSvc := &v1Account.Service{Deps: deps}
@@ -56,6 +61,7 @@ func (c *ConnectServer) Handler() http.Handler {
 	plaidSvc := &v1Plaid.Service{Deps: deps}
 	apiKeySvc := &v1APIKey.Service{Deps: deps}
 	financeKitSvc := &v1FinanceKit.Service{Deps: deps}
+	settingsSvc := &v1Settings.Service{Deps: deps}
 
 	connectServer := connect.NewServer()
 	account.RegisterAccountServiceHandler(connectServer, accountSvc)
@@ -64,6 +70,7 @@ func (c *ConnectServer) Handler() http.Handler {
 	budget.RegisterBudgetServiceHandler(connectServer, budgetSvc)
 	plaid.RegisterPlaidServiceHandler(connectServer, plaidSvc)
 	apikey.RegisterAPIKeyServiceHandler(connectServer, apiKeySvc)
+	settingspb.RegisterSettingsServiceHandler(connectServer, settingsSvc)
 
 	// Apply bearer auth only to FinanceKitService; existing web services stay unwrapped.
 	financeKitServer := connect.NewServer(NewAuthInterceptor(c.AuthStore, c.Logger, time.Now))
