@@ -8,12 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/carson-networks/budget-server/internal/settings"
+	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
 
 func TestDefaultSyncSettings(t *testing.T) {
 	d := settings.DefaultSyncSettings()
 	assert.Equal(t, settings.SyncSettings{Enabled: false, IntervalMinutes: 360, TimeoutMinutes: 5}, d)
-	assert.Equal(t, "sync", d.Namespace())
+	assert.Equal(t, settingsstore.Namespace_Sync, d.Namespace())
 	assert.NoError(t, d.Validate())
 }
 

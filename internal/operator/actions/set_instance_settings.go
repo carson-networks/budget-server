@@ -4,11 +4,12 @@ import (
 	"context"
 
 	"github.com/carson-networks/budget-server/internal/storage"
+	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
 
 // SetInstanceSettings replaces one instance namespace's JSON document.
 type SetInstanceSettings struct {
-	Namespace string
+	Namespace settingsstore.Namespace
 	Value     []byte
 
 	IAction
