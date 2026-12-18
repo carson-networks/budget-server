@@ -3,48 +3,50 @@ package settings
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 
-	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
 
 	"github.com/carson-networks/budget-server/internal/storage/sqlconfig/bobgen"
 )
 
-// ISettingsReader defines the settings read operations used by the settings package.
-type ISettingsReader interface {
-	GetInstance(ctx context.Context, namespace InstanceNamespace) (*InstanceSetting, error)
-	GetUser(ctx context.Context, userID uuid.UUID, namespace UserNamespace) (*UserSetting, error)
+// IInstanceSettingsReader defines the typed instance settings read operations.
+type IInstanceSettingsReader interface {
+	GetSync(ctx context.Context) (SyncSettings, error)
 }
 
-type Reader struct {
+type InstanceReader struct {
 	exec bob.Executor
 }
 
-func NewReader(exec bob.Executor) *Reader {
-	return &Reader{exec: exec}
+func NewInstanceReader(exec bob.Executor) *InstanceReader {
+	return &InstanceReader{exec: exec}
 }
 
-// GetInstance returns the instance setting for the namespace, or nil if none is stored.
-func (r *Reader) GetInstance(ctx context.Context, namespace InstanceNamespace) (*InstanceSetting, error) {
-	row, err := bobgen.FindInstanceSetting(ctx, r.exec, string(namespace))
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return bobInstanceSettingToModel(row), nil
+// GetSync returns the stored sync settings decoded over defaults, or defaults if no row exists.
+func (r *InstanceReader) GetSync(ctx context.Context) (SyncSettings, error) {
+	return getInstance(ctx, r.exec, instanceNamespaceSync, DefaultSyncSettings())
 }
 
-// GetUser returns the user's setting for the namespace, or nil if none is stored.
-func (r *Reader) GetUser(ctx context.Context, userID uuid.UUID, namespace UserNamespace) (*UserSetting, error) {
-	row, err := bobgen.FindUserSetting(ctx, r.exec, userID, string(namespace))
+func getInstance[T any](ctx context.Context, exec bob.Executor, namespace string, defaults T) (T, error) {
+	row, err := bobgen.FindInstanceSetting(ctx, exec, namespace)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
+			return defaults, nil
 		}
-		return nil, err
+		var zero T
+		return zero, err
 	}
-	return bobUserSettingToModel(row), nil
+	return decodeOver(namespace, row.Value.Val, defaults)
+}
+
+func decodeOver[T any](namespace string, raw []byte, defaults T) (T, error) {
+	out := defaults
+	if err := json.Unmarshal(raw, &out); err != nil {
+		var zero T
+		return zero, fmt.Errorf("decode instance setting %q: %w", namespace, err)
+	}
+	return out, nil
 }

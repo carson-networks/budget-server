@@ -14,27 +14,27 @@ import (
 )
 
 type Reader struct {
-	Accounts     *account.Reader
-	Transactions *transaction.Reader
-	Categories   *category.Reader
-	Budgets      *budget.Reader
-	Plaid        plaidstore.IPlaidReader
-	FinanceKit   *fkstore.Reader
-	Sync         syncstore.ISyncReader
-	APIKeys      *apikeystore.Reader
-	Settings     settingsstore.ISettingsReader
+	Accounts         *account.Reader
+	Transactions     *transaction.Reader
+	Categories       *category.Reader
+	Budgets          *budget.Reader
+	Plaid            plaidstore.IPlaidReader
+	FinanceKit       *fkstore.Reader
+	Sync             syncstore.ISyncReader
+	APIKeys          *apikeystore.Reader
+	InstanceSettings settingsstore.IInstanceSettingsReader
 }
 
 func NewReader(exec bob.Executor) *Reader {
 	return &Reader{
-		Accounts:     account.NewReader(exec),
-		Transactions: transaction.NewReader(exec),
-		Categories:   category.NewReader(exec),
-		Budgets:      budget.NewReader(exec),
-		Plaid:        plaidstore.NewReader(exec),
-		FinanceKit:   fkstore.NewReader(exec),
-		Sync:         syncstore.NewReader(exec),
-		APIKeys:      apikeystore.NewReader(exec),
-		Settings:     settingsstore.NewReader(exec),
+		Accounts:         account.NewReader(exec),
+		Transactions:     transaction.NewReader(exec),
+		Categories:       category.NewReader(exec),
+		Budgets:          budget.NewReader(exec),
+		Plaid:            plaidstore.NewReader(exec),
+		FinanceKit:       fkstore.NewReader(exec),
+		Sync:             syncstore.NewReader(exec),
+		APIKeys:          apikeystore.NewReader(exec),
+		InstanceSettings: settingsstore.NewInstanceReader(exec),
 	}
 }

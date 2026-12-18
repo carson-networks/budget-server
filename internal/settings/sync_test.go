@@ -1,30 +1,21 @@
 package settings_test
 
 import (
+	"context"
+	"errors"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/carson-networks/budget-server/internal/operator"
+	"github.com/carson-networks/budget-server/internal/operator/actions"
 	"github.com/carson-networks/budget-server/internal/settings"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
 
-func TestDefaultSyncSettings(t *testing.T) {
-	d := settings.DefaultSyncSettings()
-	assert.Equal(t, settings.SyncSettings{Enabled: false, IntervalMinutes: 360, TimeoutMinutes: 5}, d)
-	assert.Equal(t, settingsstore.InstanceNamespace_Sync, d.Namespace())
-	assert.NoError(t, d.Validate())
-}
-
-func TestSyncSettings_Durations(t *testing.T) {
-	s := settings.SyncSettings{IntervalMinutes: 360, TimeoutMinutes: 5}
-	assert.Equal(t, 6*time.Hour, s.Interval())
-	assert.Equal(t, 5*time.Minute, s.Timeout())
-}
-
-func TestSyncSettings_Validate(t *testing.T) {
+func TestValidateSyncSettings(t *testing.T) {
 	tests := []struct {
 		name     string
 		enabled  bool
@@ -32,6 +23,7 @@ func TestSyncSettings_Validate(t *testing.T) {
 		timeout  int
 		wantErr  bool
 	}{
+		{name: "default valid", interval: 360, timeout: 5},
 		{name: "min interval", interval: 15, timeout: 5},
 		{name: "max interval", interval: 10080, timeout: 5},
 		{name: "min timeout", interval: 360, timeout: 1},
@@ -50,7 +42,11 @@ func TestSyncSettings_Validate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := settings.SyncSettings{Enabled: tt.enabled, IntervalMinutes: tt.interval, TimeoutMinutes: tt.timeout}.Validate()
+			err := settings.ValidateSyncSettings(settingsstore.SyncSettings{
+				Enabled:         tt.enabled,
+				IntervalMinutes: tt.interval,
+				TimeoutMinutes:  tt.timeout,
+			})
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.ErrorIs(t, err, settings.ErrInvalid)
@@ -59,4 +55,68 @@ func TestSyncSettings_Validate(t *testing.T) {
 			assert.NoError(t, err)
 		})
 	}
+}
+
+func TestUpdateSyncSettings_InvalidDoesNotRunOrNotify(t *testing.T) {
+	op := operator.NewMockIProcessor(t)
+	n := settings.NewNotifier()
+	ch, unsub := n.SubscribeSync()
+	defer unsub()
+
+	err := settings.UpdateSyncSettings(context.Background(), op, n, settingsstore.SyncSettings{
+		Enabled:         true,
+		IntervalMinutes: 14,
+		TimeoutMinutes:  5,
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, settings.ErrInvalid)
+	assert.Equal(t, 0, pending(ch))
+}
+
+func TestUpdateSyncSettings_OperatorErrorDoesNotNotify(t *testing.T) {
+	cfg := settingsstore.SyncSettings{Enabled: true, IntervalMinutes: 60, TimeoutMinutes: 5}
+	opErr := errors.New("db down")
+
+	op := operator.NewMockIProcessor(t)
+	op.EXPECT().Process(mock.Anything, &actions.UpdateSyncSettings{Settings: cfg}).Return(opErr).Once()
+
+	n := settings.NewNotifier()
+	ch, unsub := n.SubscribeSync()
+	defer unsub()
+
+	err := settings.UpdateSyncSettings(context.Background(), op, n, cfg)
+	assert.ErrorIs(t, err, opErr)
+	assert.Equal(t, 0, pending(ch))
+}
+
+func TestUpdateSyncSettings_ValidSavesAndNotifies(t *testing.T) {
+	cfg := settingsstore.SyncSettings{Enabled: true, IntervalMinutes: 60, TimeoutMinutes: 5}
+
+	op := operator.NewMockIProcessor(t)
+	op.EXPECT().Process(mock.Anything, &actions.UpdateSyncSettings{Settings: cfg}).Return(nil).Once()
+
+	n := settings.NewNotifier()
+	ch, unsub := n.SubscribeSync()
+	defer unsub()
+
+	err := settings.UpdateSyncSettings(context.Background(), op, n, cfg)
+	require.NoError(t, err)
+	assert.Equal(t, 1, pending(ch))
+}
+
+func TestUpdateSyncSettings_TwoSavesBeforeReadCollapseToOne(t *testing.T) {
+	cfg1 := settingsstore.SyncSettings{Enabled: true, IntervalMinutes: 60, TimeoutMinutes: 5}
+	cfg2 := settingsstore.SyncSettings{Enabled: false, IntervalMinutes: 120, TimeoutMinutes: 10}
+
+	op := operator.NewMockIProcessor(t)
+	op.EXPECT().Process(mock.Anything, &actions.UpdateSyncSettings{Settings: cfg1}).Return(nil).Once()
+	op.EXPECT().Process(mock.Anything, &actions.UpdateSyncSettings{Settings: cfg2}).Return(nil).Once()
+
+	n := settings.NewNotifier()
+	ch, unsub := n.SubscribeSync()
+	defer unsub()
+
+	require.NoError(t, settings.UpdateSyncSettings(context.Background(), op, n, cfg1))
+	require.NoError(t, settings.UpdateSyncSettings(context.Background(), op, n, cfg2))
+	assert.Equal(t, 1, pending(ch))
 }
