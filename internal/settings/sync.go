@@ -3,6 +3,8 @@ package settings
 import (
 	"fmt"
 	"time"
+
+	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
 
 const (
@@ -12,7 +14,7 @@ const (
 	maxSyncTimeoutMinutes  = 60
 )
 
-// SyncSettings configures automatic sync. It is an instance namespace named "sync".
+// SyncSettings configures automatic sync. It is the instance namespace settingsstore.Namespace_Sync.
 type SyncSettings struct {
 	Enabled         bool `json:"enabled"`
 	IntervalMinutes int  `json:"interval_minutes"`
@@ -24,7 +26,7 @@ func DefaultSyncSettings() SyncSettings {
 	return SyncSettings{Enabled: false, IntervalMinutes: 360, TimeoutMinutes: 5}
 }
 
-func (SyncSettings) Namespace() string { return "sync" }
+func (SyncSettings) Namespace() settingsstore.Namespace { return settingsstore.Namespace_Sync }
 
 func (SyncSettings) instanceScope() {}
 

@@ -19,14 +19,14 @@ var ErrInvalid = errors.New("invalid settings")
 
 // InstanceNamespace is a settings namespace that applies to everyone on the server.
 type InstanceNamespace interface {
-	Namespace() string
+	Namespace() settingsstore.Namespace
 	Validate() error
 	instanceScope()
 }
 
 // UserNamespace is a settings namespace that belongs to one user.
 type UserNamespace interface {
-	Namespace() string
+	Namespace() settingsstore.Namespace
 	Validate() error
 	userScope()
 }
@@ -56,7 +56,9 @@ func LoadUser[T UserNamespace](ctx context.Context, reader settingsstore.ISettin
 }
 
 // decodeOver decodes into a copy of defaults (T is a struct value) so missing fields keep their defaults.
-func decodeOver[T interface{ Namespace() string }](raw []byte, defaults T) (T, error) {
+func decodeOver[T interface {
+	Namespace() settingsstore.Namespace
+}](raw []byte, defaults T) (T, error) {
 	out := defaults
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return defaults, fmt.Errorf("decode settings %q: %w", defaults.Namespace(), err)

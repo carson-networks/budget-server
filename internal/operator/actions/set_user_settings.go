@@ -6,12 +6,13 @@ import (
 	"github.com/gofrs/uuid/v5"
 
 	"github.com/carson-networks/budget-server/internal/storage"
+	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
 
 // SetUserSettings replaces one user's JSON document for a namespace.
 type SetUserSettings struct {
 	UserID    uuid.UUID
-	Namespace string
+	Namespace settingsstore.Namespace
 	Value     []byte
 
 	IAction
