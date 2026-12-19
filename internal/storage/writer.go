@@ -10,6 +10,7 @@ import (
 	"github.com/carson-networks/budget-server/internal/storage/category"
 	fkstore "github.com/carson-networks/budget-server/internal/storage/financekit"
 	plaidstore "github.com/carson-networks/budget-server/internal/storage/plaid"
+	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/carson-networks/budget-server/internal/storage/transaction"
 	"github.com/gofrs/uuid/v5"
@@ -98,6 +99,12 @@ type IAPIKeyWriter interface {
 	TouchLastUsed(ctx context.Context, id uuid.UUID, usedAt time.Time, minInterval time.Duration) error
 }
 
+// IInstanceSettingsWriter defines the typed instance settings read and write operations used by actions.
+type IInstanceSettingsWriter interface {
+	settingsstore.IInstanceSettingsReader
+	UpdateSync(ctx context.Context, cfg settingsstore.SyncSettings) error
+}
+
 // txRunner is the minimal interface for transaction commit/rollback.
 // bob.Tx satisfies this interface. Used to allow mocking in tests.
 type txRunner interface {
@@ -106,28 +113,30 @@ type txRunner interface {
 }
 
 type Writer struct {
-	tx          txRunner
-	Account     IAccountWriter
-	Transaction ITransactionWriter
-	Category    ICategoryWriter
-	Budget      IBudgetWriter
-	Plaid       IPlaidWriter
-	FinanceKit  IFinanceKitWriter
-	Sync        ISyncWriter
-	APIKeys     IAPIKeyWriter
+	tx               txRunner
+	Account          IAccountWriter
+	Transaction      ITransactionWriter
+	Category         ICategoryWriter
+	Budget           IBudgetWriter
+	Plaid            IPlaidWriter
+	FinanceKit       IFinanceKitWriter
+	Sync             ISyncWriter
+	APIKeys          IAPIKeyWriter
+	InstanceSettings IInstanceSettingsWriter
 }
 
 func NewWriter(tx bob.Tx) Writer {
 	return Writer{
-		tx:          tx,
-		Account:     account.NewWriter(tx),
-		Transaction: transaction.NewWriter(tx),
-		Category:    category.NewWriter(tx),
-		Budget:      budget.NewWriter(tx),
-		Plaid:       plaidstore.NewWriter(tx),
-		FinanceKit:  fkstore.NewWriter(tx),
-		Sync:        syncstore.NewWriter(tx),
-		APIKeys:     apikeystore.NewWriter(tx),
+		tx:               tx,
+		Account:          account.NewWriter(tx),
+		Transaction:      transaction.NewWriter(tx),
+		Category:         category.NewWriter(tx),
+		Budget:           budget.NewWriter(tx),
+		Plaid:            plaidstore.NewWriter(tx),
+		FinanceKit:       fkstore.NewWriter(tx),
+		Sync:             syncstore.NewWriter(tx),
+		APIKeys:          apikeystore.NewWriter(tx),
+		InstanceSettings: settingsstore.NewInstanceWriter(tx),
 	}
 }
 
@@ -140,15 +149,17 @@ func NewWriterForTest() *Writer {
 	mockFinanceKit := &MockIFinanceKitWriter{}
 	mockSync := &MockISyncWriter{}
 	mockAPIKeys := &MockIAPIKeyWriter{}
+	mockInstanceSettings := &MockIInstanceSettingsWriter{}
 	return &Writer{
-		Account:     mockAccount,
-		Transaction: mockTxn,
-		Category:    mockCat,
-		Budget:      mockBudget,
-		Plaid:       mockPlaid,
-		FinanceKit:  mockFinanceKit,
-		Sync:        mockSync,
-		APIKeys:     mockAPIKeys,
+		Account:          mockAccount,
+		Transaction:      mockTxn,
+		Category:         mockCat,
+		Budget:           mockBudget,
+		Plaid:            mockPlaid,
+		FinanceKit:       mockFinanceKit,
+		Sync:             mockSync,
+		APIKeys:          mockAPIKeys,
+		InstanceSettings: mockInstanceSettings,
 	}
 }
 
