@@ -19,11 +19,3 @@ func toProtoSync(v settingsstore.SyncSettings) *pb.SyncSettings {
 		TimeoutMinutes:  int32(v.TimeoutMinutes),
 	}
 }
-
-func fromProtoSync(v *pb.SyncSettings) settingsstore.SyncSettings {
-	return settingsstore.SyncSettings{
-		Enabled:         v.GetEnabled(),
-		IntervalMinutes: int(v.GetIntervalMinutes()),
-		TimeoutMinutes:  int(v.GetTimeoutMinutes()),
-	}
-}

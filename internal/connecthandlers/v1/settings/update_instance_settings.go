@@ -8,7 +8,7 @@ import (
 
 	pb "github.com/carson-networks/budget-server/internal/connecthandlers/gen/settings/v1"
 	"github.com/carson-networks/budget-server/internal/logging"
-	"github.com/carson-networks/budget-server/internal/settings"
+	"github.com/carson-networks/budget-server/internal/operator/actions"
 )
 
 func (s *Service) UpdateInstanceSettings(ctx context.Context, req *pb.UpdateInstanceSettingsRequest) (*pb.UpdateInstanceSettingsResponse, error) {
@@ -20,12 +20,18 @@ func (s *Service) UpdateInstanceSettings(ctx context.Context, req *pb.UpdateInst
 		if logData != nil {
 			logData.AddData("namespace", "sync")
 		}
-		err = settings.UpdateSyncSettings(ctx, s.Operator, s.Notifier, fromProtoSync(ns.Sync))
+		action := &actions.UpdateSyncSettings{
+			Enabled:         ns.Sync.GetEnabled(),
+			IntervalMinutes: int(ns.Sync.GetIntervalMinutes()),
+			TimeoutMinutes:  int(ns.Sync.GetTimeoutMinutes()),
+			Notifier:        s.Notifier,
+		}
+		err = s.Operator.Process(ctx, action)
 	default:
 		return nil, connect.NewError(connect.CodeInvalidArgument, "a settings namespace is required")
 	}
 	if err != nil {
-		if errors.Is(err, settings.ErrInvalid) {
+		if errors.Is(err, actions.ErrInvalidSyncSettings) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err.Error()).WithCause(err)
 		}
 		return nil, connect.NewError(connect.CodeInternal, err.Error()).WithCause(err)
