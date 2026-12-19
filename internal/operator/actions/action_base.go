@@ -9,3 +9,8 @@ import (
 type IAction interface {
 	Perform(ctx context.Context, writer *storage.Writer) error
 }
+
+// IPostCommitAction is implemented by actions that run side effects only after commit succeeds.
+type IPostCommitAction interface {
+	AfterCommit()
+}
