@@ -19,22 +19,6 @@ type Syncer interface {
 
 var _ Syncer = (*Orchestrator)(nil)
 
-type schedulerTimer interface {
-	C() <-chan time.Time
-	Stop() bool
-}
-
-type realTimer struct {
-	timer *time.Timer
-}
-
-func (t *realTimer) C() <-chan time.Time { return t.timer.C }
-func (t *realTimer) Stop() bool          { return t.timer.Stop() }
-
-func newRealTimer(d time.Duration) schedulerTimer {
-	return &realTimer{timer: time.NewTimer(d)}
-}
-
 type waitOutcome uint8
 
 const (
@@ -48,7 +32,6 @@ type Scheduler struct {
 	loadSettings func(ctx context.Context) (settingsstore.SyncSettings, error)
 	changes      <-chan struct{}
 	logger       *logrus.Logger
-	newTimer     func(time.Duration) schedulerTimer
 }
 
 func NewScheduler(
@@ -65,7 +48,6 @@ func NewScheduler(
 		loadSettings: loadSettings,
 		changes:      changes,
 		logger:       logger,
-		newTimer:     newRealTimer,
 	}
 }
 
@@ -77,6 +59,17 @@ func (s *Scheduler) Run(ctx context.Context) {
 			return
 		}
 
+		// Drain one stale notification before reading so updates queued during runOnce do not trigger a duplicate load.
+		if changes != nil {
+			select {
+			case _, ok := <-changes:
+				if !ok {
+					changes = nil
+				}
+			default:
+			}
+		}
+
 		cfg, err := s.loadSettings(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -84,8 +77,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 				return
 			}
 			s.logger.WithError(err).Error("failed to load sync settings; retrying in 1m")
-			retryTimer := s.newTimer(settingsRetryDelay)
-			if s.waitTimerOrChange(ctx, retryTimer, &changes) == waitDone {
+			if s.waitTimerOrChange(ctx, settingsRetryDelay, &changes) == waitDone {
 				s.logger.Info("scheduled sync stopped")
 				return
 			}
@@ -101,8 +93,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 			continue
 		}
 
-		timer := s.newTimer(cfg.Interval())
-		outcome := s.waitTimerOrChange(ctx, timer, &changes)
+		outcome := s.waitTimerOrChange(ctx, cfg.Interval(), &changes)
 		switch outcome {
 		case waitDone:
 			s.logger.Info("scheduled sync stopped")
@@ -143,10 +134,13 @@ func (s *Scheduler) waitForChange(ctx context.Context, changes *<-chan struct{})
 	}
 }
 
-func (s *Scheduler) waitTimerOrChange(ctx context.Context, timer schedulerTimer, changes *<-chan struct{}) waitOutcome {
+func (s *Scheduler) waitTimerOrChange(ctx context.Context, d time.Duration, changes *<-chan struct{}) waitOutcome {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+
 	for {
 		select {
-		case <-timer.C():
+		case <-timer.C:
 			return waitTimer
 		case _, ok := <-*changes:
 			if !ok {
@@ -154,10 +148,8 @@ func (s *Scheduler) waitTimerOrChange(ctx context.Context, timer schedulerTimer,
 				*changes = nil
 				continue
 			}
-			timer.Stop()
 			return waitChange
 		case <-ctx.Done():
-			timer.Stop()
 			return waitDone
 		}
 	}
@@ -167,6 +159,7 @@ func (s *Scheduler) runOnce(ctx context.Context, cfg settingsstore.SyncSettings)
 	interval := cfg.Interval()
 	timeout := cfg.Timeout()
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 
 	start := time.Now()
 	s.logger.WithFields(logrus.Fields{
@@ -175,20 +168,19 @@ func (s *Scheduler) runOnce(ctx context.Context, cfg settingsstore.SyncSettings)
 	}).Info("scheduled sync started")
 
 	err := s.syncer.Sync(runCtx, nil)
-	cancel()
 
 	fields := logrus.Fields{
 		"duration": time.Since(start).String(),
 	}
 	switch {
+	case err == nil:
+		s.logger.WithFields(fields).Info("scheduled sync completed")
 	case errors.Is(err, ErrSyncInProgress):
 		s.logger.WithFields(fields).Info("scheduled sync skipped: sync already in progress")
 	case ctx.Err() != nil:
 		// Check the parent ctx, not runCtx: a per-run timeout while running is a sync error.
 		s.logger.WithFields(fields).Info("scheduled sync stopped during shutdown")
-	case err != nil:
-		s.logger.WithFields(fields).WithError(err).Error("scheduled sync failed")
 	default:
-		s.logger.WithFields(fields).Info("scheduled sync completed")
+		s.logger.WithFields(fields).WithError(err).Error("scheduled sync failed")
 	}
 }
