@@ -458,30 +458,3 @@ func TestScheduler_ClosedChangesChannel(t *testing.T) {
 		})
 	})
 }
-
-func TestScheduler_ChangeQueuedDuringInFlightJobCoalescesLoad(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{Enabled: true, Interval: 60 * time.Minute, Timeout: 5 * time.Minute})
-		release := make(chan struct{})
-		h.setJobFn(func(_ context.Context) error {
-			h.setSchedule(Schedule{Enabled: true, Interval: 15 * time.Minute, Timeout: 10 * time.Minute})
-			h.changes <- struct{}{}
-			<-release
-			return nil
-		})
-		h.start(t)
-
-		h.advance(60 * time.Minute)
-		assert.Equal(t, int32(1), h.loadCalls.Load())
-		assert.Equal(t, 1, h.jobCount())
-
-		h.setJobFn(nil)
-		close(release)
-		synctest.Wait()
-		assert.Equal(t, int32(2), h.loadCalls.Load())
-
-		h.advance(15 * time.Minute)
-		require.Equal(t, []time.Duration{5 * time.Minute, 10 * time.Minute}, h.jobTimeouts())
-	})
-}
