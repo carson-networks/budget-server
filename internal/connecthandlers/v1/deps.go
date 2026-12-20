@@ -8,16 +8,11 @@ import (
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
 )
 
-// IStorage is the storage read access handlers use; writes go through Operator.
-type IStorage interface {
-	Read() *storage.Reader
-}
-
 // Deps are shared dependencies for all Connect service handlers.
 type Deps struct {
-	Storage      IStorage
-	Operator     operator.IProcessor
-	PlaidClient  *plaidclient.Client
-	Orchestrator budgetsync.IOrchestrator
-	Notifier     *settings.Notifier
+	Storage          *storage.Storage
+	Operator         operator.IProcessor
+	PlaidClient      *plaidclient.Client
+	Orchestrator     budgetsync.IOrchestrator
+	SettingsNotifier *settings.Notifier
 }

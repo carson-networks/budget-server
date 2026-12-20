@@ -36,16 +36,17 @@ func main() {
 	syncRegistry.Register(providers.NewPlaidProvider(plaid))
 	syncRegistry.Register(providers.NewFinanceKitProvider())
 	orchestrator := budgetsync.NewOrchestrator(syncRegistry, dbStorage)
+	settingsNotifier := settings.NewNotifier()
 
 	connectSrv := api.ConnectServer{
-		Logger:       logger,
-		Port:         "9447",
-		Storage:      dbStorage,
-		Operator:     op,
-		PlaidClient:  plaid,
-		Orchestrator: orchestrator,
-		AuthStore:    auth.NewStorageStore(dbStorage),
-		Notifier:     settings.NewNotifier(),
+		Logger:           logger,
+		Port:             "9447",
+		Storage:          dbStorage,
+		Operator:         op,
+		PlaidClient:      plaid,
+		Orchestrator:     orchestrator,
+		AuthStore:        auth.NewStorageStore(dbStorage),
+		SettingsNotifier: settingsNotifier,
 	}
 	connectSrv.Serve()
 }

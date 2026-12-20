@@ -1,7 +1,9 @@
 package v1Settings
 
 import (
-	pb "github.com/carson-networks/budget-server/internal/connecthandlers/gen/settings/v1"
+	"context"
+
+	settingspb "github.com/carson-networks/budget-server/internal/connecthandlers/gen/settings/v1"
 	"github.com/carson-networks/budget-server/internal/connecthandlers/v1"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
@@ -9,11 +11,20 @@ import (
 // Service implements settings.v1.SettingsService.
 type Service struct {
 	connecthandlers.Deps
-	pb.UnimplementedSettingsServiceHandler
+	settingspb.UnimplementedSettingsServiceHandler
 }
 
-func toProtoSync(v settingsstore.SyncSettings) *pb.SyncSettings {
-	return &pb.SyncSettings{
+// loadInstanceSettings loads every instance setting; add new instance settings here.
+func (s *Service) loadInstanceSettings(ctx context.Context) (*settingspb.InstanceSettings, error) {
+	syncSettings, err := s.Storage.Read().InstanceSettings.GetSync(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &settingspb.InstanceSettings{Sync: toProtoSync(syncSettings)}, nil
+}
+
+func toProtoSync(v settingsstore.SyncSettings) *settingspb.SyncSettings {
+	return &settingspb.SyncSettings{
 		Enabled:         v.Enabled,
 		IntervalMinutes: int32(v.IntervalMinutes),
 		TimeoutMinutes:  int32(v.TimeoutMinutes),

@@ -34,24 +34,24 @@ import (
 )
 
 type ConnectServer struct {
-	Logger       *logrus.Logger
-	Port         string
-	Storage      *storage.Storage
-	Operator     *operator.OperatorDelegator
-	PlaidClient  *plaidclient.Client
-	Orchestrator *budgetsync.Orchestrator
-	AuthStore    auth.Store
-	Notifier     *settings.Notifier
+	Logger           *logrus.Logger
+	Port             string
+	Storage          *storage.Storage
+	Operator         *operator.OperatorDelegator
+	PlaidClient      *plaidclient.Client
+	Orchestrator     *budgetsync.Orchestrator
+	AuthStore        auth.Store
+	SettingsNotifier *settings.Notifier
 }
 
 // Handler builds the HTTP handler with all Connect services mounted.
 func (c *ConnectServer) Handler() http.Handler {
 	deps := connecthandlers.Deps{
-		Storage:      c.Storage,
-		Operator:     c.Operator,
-		PlaidClient:  c.PlaidClient,
-		Orchestrator: c.Orchestrator,
-		Notifier:     c.Notifier,
+		Storage:          c.Storage,
+		Operator:         c.Operator,
+		PlaidClient:      c.PlaidClient,
+		Orchestrator:     c.Orchestrator,
+		SettingsNotifier: c.SettingsNotifier,
 	}
 
 	accountSvc := &v1Account.Service{Deps: deps}

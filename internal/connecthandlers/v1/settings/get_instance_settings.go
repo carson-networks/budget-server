@@ -5,22 +5,23 @@ import (
 
 	"connectrpc.com/connect/v2"
 
-	pb "github.com/carson-networks/budget-server/internal/connecthandlers/gen/settings/v1"
+	settingspb "github.com/carson-networks/budget-server/internal/connecthandlers/gen/settings/v1"
+	"github.com/carson-networks/budget-server/internal/logging"
 )
 
-func (s *Service) GetInstanceSettings(ctx context.Context, _ *pb.GetInstanceSettingsRequest) (*pb.GetInstanceSettingsResponse, error) {
+func (s *Service) GetInstanceSettings(ctx context.Context, _ *settingspb.GetInstanceSettingsRequest) (*settingspb.GetInstanceSettingsResponse, error) {
+	logData := logging.GetLogData(ctx)
+
+	var stopTimer func()
+	if logData != nil {
+		stopTimer = logData.AddTiming("getInstanceSettingsMs")
+	}
 	out, err := s.loadInstanceSettings(ctx)
+	if stopTimer != nil {
+		stopTimer()
+	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err.Error()).WithCause(err)
 	}
-	return &pb.GetInstanceSettingsResponse{Settings: out}, nil
-}
-
-// loadInstanceSettings loads every instance setting; add new instance settings here.
-func (s *Service) loadInstanceSettings(ctx context.Context) (*pb.InstanceSettings, error) {
-	syncSettings, err := s.Storage.Read().InstanceSettings.GetSync(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &pb.InstanceSettings{Sync: toProtoSync(syncSettings)}, nil
+	return &settingspb.GetInstanceSettingsResponse{Settings: out}, nil
 }
