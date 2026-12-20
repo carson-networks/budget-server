@@ -16,4 +16,4 @@ COPY --from=build /budget-server /budget-server
 COPY --from=build /app/scripts/db_migrations/migrations /migrations
 COPY --from=build /budget-db-migration /budget-db-migration
 
-CMD /budget-db-migration && /budget-server
+CMD /budget-db-migration && exec /budget-server

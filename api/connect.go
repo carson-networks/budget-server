@@ -1,7 +1,11 @@
 package api
 
 import (
+	"context"
+	"errors"
+	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -83,21 +87,45 @@ func (c *ConnectServer) Handler() http.Handler {
 	return LoggingMiddleware(c.Logger)(mux)
 }
 
-// Serve starts the Connect HTTP server until it exits.
-func (c *ConnectServer) Serve() {
-	handler := c.Handler()
+// Serve starts the Connect HTTP server until ctx is cancelled or listening fails.
+func (c *ConnectServer) Serve(ctx context.Context) {
+	ln, err := net.Listen("tcp", ":"+c.Port)
+	if err != nil {
+		c.Logger.WithError(err).WithField("port", c.Port).Error("ConnectServer.Serve.listen error")
+		return
+	}
+	c.serve(ctx, ln)
+}
+
+func (c *ConnectServer) serve(ctx context.Context, ln net.Listener) {
 	server := http.Server{
-		Addr:              ":" + c.Port,
-		Handler:           handler,
+		Handler:           c.Handler(),
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      5 * time.Minute,
 		IdleTimeout:       10 * time.Second,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	c.Logger.WithField("port", c.Port).Info("ConnectServer.Serve.listening")
-	if err := server.ListenAndServe(); err != nil {
+	c.Logger.WithField("addr", ln.Addr().String()).Info("ConnectServer.Serve.listening")
+
+	serveDone := make(chan struct{})
+	var shutdownWG sync.WaitGroup
+	shutdownWG.Go(func() {
+		select {
+		case <-ctx.Done():
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if err := server.Shutdown(shutdownCtx); err != nil {
+				c.Logger.WithError(err).Error("ConnectServer.Serve.shutdown error")
+			}
+		case <-serveDone:
+		}
+	})
+
+	if err := server.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		c.Logger.WithError(err).Error("ConnectServer.Serve.listen error")
 	}
+	close(serveDone)
+	shutdownWG.Wait()
 	c.Logger.Info("ConnectServer.Serve.shutting down")
 }

@@ -1,6 +1,11 @@
 package main
 
 import (
+	"context"
+	"os/signal"
+	"sync"
+	"syscall"
+
 	"github.com/sirupsen/logrus"
 
 	"github.com/carson-networks/budget-server/api"
@@ -11,6 +16,7 @@ import (
 	plaidclient "github.com/carson-networks/budget-server/internal/plaid"
 	"github.com/carson-networks/budget-server/internal/settings"
 	"github.com/carson-networks/budget-server/internal/storage"
+	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
 	"github.com/carson-networks/budget-server/internal/sync/providers"
 )
@@ -23,6 +29,13 @@ func main() {
 	if err != nil {
 		logrus.WithError(err).Fatal("config.ProcessEnvironmentVariables")
 	}
+
+	sigCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopSignals()
+
+	// Wrap sigCtx so returning early from Serve still cancels the scheduler before wg.Wait.
+	ctx, cancel := context.WithCancel(sigCtx)
+	defer cancel()
 
 	dbStorage := storage.NewStorage(envConfig)
 
@@ -38,6 +51,23 @@ func main() {
 	orchestrator := budgetsync.NewOrchestrator(syncRegistry, dbStorage)
 	settingsNotifier := settings.NewNotifier()
 
+	syncChanges, unsubscribeSync := settingsNotifier.SubscribeSync()
+	defer unsubscribeSync()
+
+	syncScheduler := budgetsync.NewScheduler(
+		orchestrator,
+		func(ctx context.Context) (settingsstore.SyncSettings, error) {
+			return dbStorage.Read().InstanceSettings.GetSync(ctx)
+		},
+		syncChanges,
+		logger,
+	)
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		syncScheduler.Run(ctx)
+	})
+
 	connectSrv := api.ConnectServer{
 		Logger:           logger,
 		Port:             "9447",
@@ -48,5 +78,9 @@ func main() {
 		AuthStore:        auth.NewStorageStore(dbStorage),
 		SettingsNotifier: settingsNotifier,
 	}
-	connectSrv.Serve()
+	connectSrv.Serve(ctx)
+
+	cancel()
+	wg.Wait()
+	logger.Info("budget-server stopped")
 }
