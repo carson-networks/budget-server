@@ -48,28 +48,6 @@ func TestUpdateInstanceSettings_ProcessesActionAndReturnsLoadedValue(t *testing.
 	assert.Equal(t, int32(10), res.GetSettings().GetSync().GetTimeoutMinutes())
 }
 
-func TestUpdateInstanceSettings_InvalidSyncSettingsIsInvalidArgument(t *testing.T) {
-	n := settings.NewNotifier()
-	wantAction := &actions.UpdateSyncSettings{
-		Enabled:         true,
-		IntervalMinutes: 59,
-		TimeoutMinutes:  5,
-		Notifier:        n,
-	}
-
-	op := operator.NewMockIProcessor(t)
-	op.EXPECT().Process(mock.Anything, wantAction).Return(fmt.Errorf("%w: bad interval", actions.ErrInvalidSyncSettings)).Once()
-
-	_, err := newService(t, op, nil, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
-		Namespace: &pb.UpdateInstanceSettingsRequest_Sync{
-			Sync: &pb.SyncSettings{Enabled: true, IntervalMinutes: 59, TimeoutMinutes: 5},
-		},
-	})
-
-	require.Error(t, err)
-	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
-}
-
 func TestUpdateInstanceSettings_MissingNamespaceIsInvalidArgument(t *testing.T) {
 	op := operator.NewMockIProcessor(t)
 
@@ -77,24 +55,69 @@ func TestUpdateInstanceSettings_MissingNamespaceIsInvalidArgument(t *testing.T) 
 
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
-	op.AssertNotCalled(t, "Process")
 }
 
-func TestUpdateInstanceSettings_OperatorErrorIsInternal(t *testing.T) {
+func TestUpdateInstanceSettings_OperatorErrors(t *testing.T) {
+	tests := []struct {
+		name     string
+		sync     *pb.SyncSettings
+		opErr    error
+		wantCode connect.Code
+	}{
+		{
+			name:     "invalid sync settings",
+			sync:     &pb.SyncSettings{Enabled: true, IntervalMinutes: 59, TimeoutMinutes: 5},
+			opErr:    fmt.Errorf("%w: bad interval", actions.ErrInvalidSyncSettings),
+			wantCode: connect.CodeInvalidArgument,
+		},
+		{
+			name:     "unexpected operator error",
+			sync:     &pb.SyncSettings{IntervalMinutes: 60, TimeoutMinutes: 5},
+			opErr:    assert.AnError,
+			wantCode: connect.CodeInternal,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			n := settings.NewNotifier()
+			wantAction := &actions.UpdateSyncSettings{
+				Enabled:         tc.sync.GetEnabled(),
+				IntervalMinutes: int(tc.sync.GetIntervalMinutes()),
+				TimeoutMinutes:  int(tc.sync.GetTimeoutMinutes()),
+				Notifier:        n,
+			}
+
+			op := operator.NewMockIProcessor(t)
+			op.EXPECT().Process(mock.Anything, wantAction).Return(tc.opErr).Once()
+
+			_, err := newService(t, op, nil, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
+				Namespace: &pb.UpdateInstanceSettingsRequest_Sync{Sync: tc.sync},
+			})
+
+			require.Error(t, err)
+			assert.Equal(t, tc.wantCode, connect.CodeOf(err))
+		})
+	}
+}
+
+func TestUpdateInstanceSettings_ReloadErrorIsInternal(t *testing.T) {
 	n := settings.NewNotifier()
 	wantAction := &actions.UpdateSyncSettings{
-		Enabled:         false,
+		Enabled:         true,
 		IntervalMinutes: 60,
-		TimeoutMinutes:  5,
+		TimeoutMinutes:  10,
 		Notifier:        n,
 	}
 
 	op := operator.NewMockIProcessor(t)
-	op.EXPECT().Process(mock.Anything, wantAction).Return(assert.AnError).Once()
+	op.EXPECT().Process(mock.Anything, wantAction).Return(nil).Once()
+	reader := settingsstore.NewMockIInstanceSettingsReader(t)
+	reader.EXPECT().GetSync(mock.Anything).Return(settingsstore.SyncSettings{}, assert.AnError).Once()
 
-	_, err := newService(t, op, nil, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
+	_, err := newService(t, op, reader, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
 		Namespace: &pb.UpdateInstanceSettingsRequest_Sync{
-			Sync: &pb.SyncSettings{IntervalMinutes: 60, TimeoutMinutes: 5},
+			Sync: &pb.SyncSettings{Enabled: true, IntervalMinutes: 60, TimeoutMinutes: 10},
 		},
 	})
 

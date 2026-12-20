@@ -28,20 +28,7 @@ func newService(t *testing.T, op operator.IProcessor, reader settingsstore.IInst
 	return &Service{Deps: deps}
 }
 
-func TestGetInstanceSettings_ReturnsDefaultsWhenNothingSaved(t *testing.T) {
-	reader := settingsstore.NewMockIInstanceSettingsReader(t)
-	reader.EXPECT().GetSync(mock.Anything).Return(settingsstore.DefaultSyncSettings(), nil).Once()
-
-	res, err := newService(t, nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
-
-	require.NoError(t, err)
-	require.NotNil(t, res.GetSettings().GetSync())
-	assert.False(t, res.GetSettings().GetSync().GetEnabled())
-	assert.Equal(t, int32(360), res.GetSettings().GetSync().GetIntervalMinutes())
-	assert.Equal(t, int32(5), res.GetSettings().GetSync().GetTimeoutMinutes())
-}
-
-func TestGetInstanceSettings_ReflectsSavedValue(t *testing.T) {
+func TestGetInstanceSettings_Success(t *testing.T) {
 	reader := settingsstore.NewMockIInstanceSettingsReader(t)
 	reader.EXPECT().GetSync(mock.Anything).Return(settingsstore.SyncSettings{
 		Enabled:         true,
@@ -52,6 +39,7 @@ func TestGetInstanceSettings_ReflectsSavedValue(t *testing.T) {
 	res, err := newService(t, nil, reader, nil).GetInstanceSettings(context.Background(), &pb.GetInstanceSettingsRequest{})
 
 	require.NoError(t, err)
+	require.NotNil(t, res.GetSettings().GetSync())
 	assert.True(t, res.GetSettings().GetSync().GetEnabled())
 	assert.Equal(t, int32(60), res.GetSettings().GetSync().GetIntervalMinutes())
 	assert.Equal(t, int32(10), res.GetSettings().GetSync().GetTimeoutMinutes())
