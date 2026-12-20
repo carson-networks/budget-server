@@ -14,8 +14,7 @@ import (
 var ErrInvalidSyncSettings = errors.New("invalid sync settings")
 
 const (
-	minSyncIntervalMinutes = 15
-	maxSyncIntervalMinutes = 10080 // one week
+	minSyncIntervalMinutes = 60
 	minSyncTimeoutMinutes  = 1
 	maxSyncTimeoutMinutes  = 60
 )
@@ -30,8 +29,8 @@ type UpdateSyncSettings struct {
 }
 
 func (a *UpdateSyncSettings) validate() error {
-	if a.IntervalMinutes < minSyncIntervalMinutes || a.IntervalMinutes > maxSyncIntervalMinutes {
-		return fmt.Errorf("%w: interval_minutes must be between %d and %d", ErrInvalidSyncSettings, minSyncIntervalMinutes, maxSyncIntervalMinutes)
+	if a.IntervalMinutes < minSyncIntervalMinutes {
+		return fmt.Errorf("%w: interval_minutes must be at least %d", ErrInvalidSyncSettings, minSyncIntervalMinutes)
 	}
 	if a.TimeoutMinutes < minSyncTimeoutMinutes || a.TimeoutMinutes > maxSyncTimeoutMinutes {
 		return fmt.Errorf("%w: timeout_minutes must be between %d and %d", ErrInvalidSyncSettings, minSyncTimeoutMinutes, maxSyncTimeoutMinutes)
