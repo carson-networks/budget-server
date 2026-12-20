@@ -52,7 +52,7 @@ func TestUpdateInstanceSettings_InvalidSyncSettingsIsInvalidArgument(t *testing.
 	n := settings.NewNotifier()
 	wantAction := &actions.UpdateSyncSettings{
 		Enabled:         true,
-		IntervalMinutes: 14,
+		IntervalMinutes: 59,
 		TimeoutMinutes:  5,
 		Notifier:        n,
 	}
@@ -62,7 +62,7 @@ func TestUpdateInstanceSettings_InvalidSyncSettingsIsInvalidArgument(t *testing.
 
 	_, err := newService(t, op, nil, n).UpdateInstanceSettings(context.Background(), &pb.UpdateInstanceSettingsRequest{
 		Namespace: &pb.UpdateInstanceSettingsRequest_Sync{
-			Sync: &pb.SyncSettings{Enabled: true, IntervalMinutes: 14, TimeoutMinutes: 5},
+			Sync: &pb.SyncSettings{Enabled: true, IntervalMinutes: 59, TimeoutMinutes: 5},
 		},
 	})
 
