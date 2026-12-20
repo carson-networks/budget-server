@@ -9,6 +9,7 @@ import (
 	"github.com/carson-networks/budget-server/internal/logging"
 	"github.com/carson-networks/budget-server/internal/operator"
 	plaidclient "github.com/carson-networks/budget-server/internal/plaid"
+	"github.com/carson-networks/budget-server/internal/settings"
 	"github.com/carson-networks/budget-server/internal/storage"
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
 	"github.com/carson-networks/budget-server/internal/sync/providers"
@@ -35,15 +36,17 @@ func main() {
 	syncRegistry.Register(providers.NewPlaidProvider(plaid))
 	syncRegistry.Register(providers.NewFinanceKitProvider())
 	orchestrator := budgetsync.NewOrchestrator(syncRegistry, dbStorage)
+	settingsNotifier := settings.NewNotifier()
 
 	connectSrv := api.ConnectServer{
-		Logger:       logger,
-		Port:         "9447",
-		Storage:      dbStorage,
-		Operator:     op,
-		PlaidClient:  plaid,
-		Orchestrator: orchestrator,
-		AuthStore:    auth.NewStorageStore(dbStorage),
+		Logger:           logger,
+		Port:             "9447",
+		Storage:          dbStorage,
+		Operator:         op,
+		PlaidClient:      plaid,
+		Orchestrator:     orchestrator,
+		AuthStore:        auth.NewStorageStore(dbStorage),
+		SettingsNotifier: settingsNotifier,
 	}
 	connectSrv.Serve()
 }
