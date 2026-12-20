@@ -3,8 +3,13 @@ package api
 import (
 	"bytes"
 	"context"
+	"io"
+	"net"
+	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
@@ -120,5 +125,69 @@ func TestConnectServer_AuthRouting(t *testing.T) {
 			require.Error(t, err)
 			assert.Equal(t, tc.wantCode, connect.CodeOf(err))
 		})
+	}
+}
+
+func TestConnectServer_ServeStopsOnCancel(t *testing.T) {
+	t.Parallel()
+
+	logger := logrus.New()
+	logger.SetOutput(io.Discard)
+
+	srv := &ConnectServer{
+		Logger:    logger,
+		AuthStore: &fakeAuthStore{},
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := ln.Addr().String()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		srv.serve(ctx, ln)
+	})
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get("http://" + addr)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+
+	cancel()
+	wg.Wait()
+
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	assert.Error(t, err)
+}
+
+func TestConnectServer_ServeWithCancelledContextReturns(t *testing.T) {
+	t.Parallel()
+
+	logger := logrus.New()
+	logger.SetOutput(io.Discard)
+
+	srv := &ConnectServer{
+		Logger:    logger,
+		Port:      "0",
+		AuthStore: &fakeAuthStore{},
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		srv.Serve(ctx)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not return after cancelled context")
 	}
 }
