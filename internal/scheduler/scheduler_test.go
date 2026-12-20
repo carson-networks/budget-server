@@ -17,152 +17,48 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type capturedLog struct {
-	level   logrus.Level
-	message string
-	err     error
-	fields  logrus.Fields
-}
-
-type logCapture struct {
-	mu      sync.Mutex
-	entries []capturedLog
-}
-
-func newLogCapture() (*logrus.Logger, *logCapture) {
-	logger := logrus.New()
-	logger.SetOutput(io.Discard)
-	logger.SetLevel(logrus.DebugLevel)
-
-	capture := &logCapture{}
-	logger.AddHook(capture)
-	return logger, capture
-}
-
-func (c *logCapture) Levels() []logrus.Level {
-	return logrus.AllLevels
-}
-
-func (c *logCapture) Fire(entry *logrus.Entry) error {
-	item := capturedLog{
-		level:   entry.Level,
-		message: entry.Message,
-		fields:  make(logrus.Fields, len(entry.Data)),
-	}
-	maps.Copy(item.fields, entry.Data)
-	if errVal, ok := entry.Data[logrus.ErrorKey].(error); ok {
-		item.err = errVal
-	}
-	c.mu.Lock()
-	c.entries = append(c.entries, item)
-	c.mu.Unlock()
-	return nil
-}
-
-func (c *logCapture) snapshot() []capturedLog {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	out := make([]capturedLog, len(c.entries))
-	copy(out, c.entries)
-	return out
-}
-
-func (c *logCapture) find(level logrus.Level, message string) (capturedLog, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, entry := range c.entries {
-		if entry.level == level && entry.message == message {
-			return entry, true
-		}
-	}
-	return capturedLog{}, false
-}
-
-func (c *logCapture) hasEntry(level logrus.Level, message string) bool {
-	_, ok := c.find(level, message)
-	return ok
-}
-
-type jobCall struct {
-	calledAt    time.Time
-	deadline    time.Time
-	hasDeadline bool
-}
-
-type fakeJob struct {
-	mu       sync.Mutex
-	fn       func(ctx context.Context) error
-	recorded []jobCall
-}
-
-func newFakeJob() *fakeJob {
-	return &fakeJob{}
-}
-
-func (j *fakeJob) run(ctx context.Context) error {
-	deadline, hasDeadline := ctx.Deadline()
-	j.mu.Lock()
-	j.recorded = append(j.recorded, jobCall{
-		calledAt:    time.Now(),
-		deadline:    deadline,
-		hasDeadline: hasDeadline,
-	})
-	fn := j.fn
-	j.mu.Unlock()
-	if fn != nil {
-		return fn(ctx)
-	}
-	return nil
-}
-
-func (j *fakeJob) setFn(fn func(ctx context.Context) error) {
-	j.mu.Lock()
-	j.fn = fn
-	j.mu.Unlock()
-}
-
-func (j *fakeJob) calls() []jobCall {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	out := make([]jobCall, len(j.recorded))
-	copy(out, j.recorded)
-	return out
-}
-
-func (j *fakeJob) count() int {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return len(j.recorded)
-}
-
 type schedulerHarness struct {
 	scheduler *Scheduler
-	job       *fakeJob
-	logs      *logCapture
 	changes   chan struct{}
 	loadCalls atomic.Int32
 
 	mu       sync.Mutex
+	logs     []logrus.Entry
 	schedule Schedule
 	loadErr  error
+	jobFn    func(context.Context) error
+	timeouts []time.Duration
 }
 
 func newSchedulerHarness(name string, initial Schedule) *schedulerHarness {
-	logger, logs := newLogCapture()
 	h := &schedulerHarness{
-		job:      newFakeJob(),
-		logs:     logs,
 		changes:  make(chan struct{}, 4),
 		schedule: initial,
 	}
+	logger := logrus.New()
+	logger.SetOutput(io.Discard)
+	logger.SetLevel(logrus.DebugLevel)
+	logger.AddHook(h)
+
 	h.scheduler = New(Config{
 		Name:         name,
-		Run:          h.job.run,
+		Run:          h.runJob,
 		LoadSchedule: h.load,
 		Changes:      h.changes,
 		Logger:       logger,
 	})
 	return h
+}
+
+func (h *schedulerHarness) Levels() []logrus.Level { return logrus.AllLevels }
+
+func (h *schedulerHarness) Fire(entry *logrus.Entry) error {
+	cp := *entry
+	cp.Data = maps.Clone(entry.Data)
+	h.mu.Lock()
+	h.logs = append(h.logs, cp)
+	h.mu.Unlock()
+	return nil
 }
 
 func (h *schedulerHarness) load(_ context.Context) (Schedule, error) {
@@ -173,6 +69,41 @@ func (h *schedulerHarness) load(_ context.Context) (Schedule, error) {
 		return Schedule{}, h.loadErr
 	}
 	return h.schedule, nil
+}
+
+func (h *schedulerHarness) runJob(ctx context.Context) error {
+	timeout := time.Duration(-1)
+	if deadline, ok := ctx.Deadline(); ok {
+		timeout = deadline.Sub(time.Now())
+	}
+	h.mu.Lock()
+	h.timeouts = append(h.timeouts, timeout)
+	fn := h.jobFn
+	h.mu.Unlock()
+	if fn != nil {
+		return fn(ctx)
+	}
+	return nil
+}
+
+func (h *schedulerHarness) setJobFn(fn func(context.Context) error) {
+	h.mu.Lock()
+	h.jobFn = fn
+	h.mu.Unlock()
+}
+
+func (h *schedulerHarness) jobCount() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.timeouts)
+}
+
+func (h *schedulerHarness) jobTimeouts() []time.Duration {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := make([]time.Duration, len(h.timeouts))
+	copy(out, h.timeouts)
+	return out
 }
 
 func (h *schedulerHarness) setSchedule(schedule Schedule) {
@@ -188,7 +119,18 @@ func (h *schedulerHarness) setLoadError(err error) {
 	h.mu.Unlock()
 }
 
-// start must be called inside synctest.Test with `defer stop()` so the bubble exits cleanly on early failure.
+func (h *schedulerHarness) notify(schedule Schedule) {
+	h.setSchedule(schedule)
+	h.changes <- struct{}{}
+	synctest.Wait()
+}
+
+func (h *schedulerHarness) advance(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+// start must be called inside synctest.Test; cleanup stops the scheduler before the bubble exits.
 func (h *schedulerHarness) start(t *testing.T) (context.CancelFunc, func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -196,9 +138,37 @@ func (h *schedulerHarness) start(t *testing.T) (context.CancelFunc, func()) {
 	wg.Go(func() {
 		h.scheduler.Run(ctx)
 	})
-	return cancel, func() {
+	stop := func() {
 		cancel()
 		wg.Wait()
+	}
+	t.Cleanup(stop)
+	synctest.Wait()
+	return cancel, stop
+}
+
+func (h *schedulerHarness) findLog(level logrus.Level, message string) (logrus.Entry, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, entry := range h.logs {
+		if entry.Level == level && entry.Message == message {
+			return entry, true
+		}
+	}
+	return logrus.Entry{}, false
+}
+
+func (h *schedulerHarness) hasLog(level logrus.Level, message string) bool {
+	_, ok := h.findLog(level, message)
+	return ok
+}
+
+func (h *schedulerHarness) assertNoErrorLogs(t *testing.T) {
+	t.Helper()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, entry := range h.logs {
+		assert.NotEqual(t, logrus.ErrorLevel, entry.Level)
 	}
 }
 
@@ -208,31 +178,11 @@ func TestNew_PanicsOnNilCallbacks(t *testing.T) {
 	noopRun := func(context.Context) error { return nil }
 	noopLoad := func(context.Context) (Schedule, error) { return Schedule{}, nil }
 
-	tests := []struct {
-		name string
-		cfg  Config
-	}{
-		{
-			name: "nil Run",
-			cfg:  Config{LoadSchedule: noopLoad},
-		},
-		{
-			name: "nil LoadSchedule",
-			cfg:  Config{Run: noopRun},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Panics(t, func() {
-				New(tc.cfg)
-			})
-		})
-	}
+	assert.Panics(t, func() { New(Config{LoadSchedule: noopLoad}) })
+	assert.Panics(t, func() { New(Config{Run: noopRun}) })
 }
 
-func TestScheduler_DisabledNeverRunsThenEnablesOnChange(t *testing.T) {
+func TestScheduler_ScheduleLifecycle(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		h := newSchedulerHarness("", Schedule{
@@ -240,359 +190,89 @@ func TestScheduler_DisabledNeverRunsThenEnablesOnChange(t *testing.T) {
 			Interval: 60 * time.Minute,
 			Timeout:  5 * time.Minute,
 		})
-		_, stop := h.start(t)
-		defer stop()
+		h.start(t)
 
-		synctest.Wait()
-		disabledLog, ok := h.logs.find(logrus.InfoLevel, "scheduled job disabled")
+		// Disabled by default (and empty name defaults to "job").
+		disabledLog, ok := h.findLog(logrus.InfoLevel, "scheduled job disabled")
 		require.True(t, ok)
-		assert.Equal(t, "job", disabledLog.fields["job"])
-		assert.Equal(t, 0, h.job.count())
+		assert.Equal(t, "job", disabledLog.Data["job"])
+		h.advance(24 * time.Hour)
+		assert.Equal(t, 0, h.jobCount())
 
-		time.Sleep(24 * time.Hour)
-		synctest.Wait()
-		assert.Equal(t, 0, h.job.count())
+		// Enabling starts the interval timer and applies the configured timeout.
+		h.notify(Schedule{Enabled: true, Interval: 60 * time.Minute, Timeout: 5 * time.Minute})
+		assert.Equal(t, 0, h.jobCount())
 
-		h.setSchedule(Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		h.changes <- struct{}{}
-		synctest.Wait()
-		assert.Equal(t, 0, h.job.count())
+		h.advance(60 * time.Minute)
+		require.Equal(t, []time.Duration{5 * time.Minute}, h.jobTimeouts())
 
-		time.Sleep(60 * time.Minute)
-		synctest.Wait()
+		// Updating interval and timeout mid-wait restarts the timer and applies the new timeout.
+		h.advance(30 * time.Minute)
+		assert.Equal(t, 1, h.jobCount())
 
-		require.Len(t, h.job.calls(), 1)
+		h.notify(Schedule{Enabled: true, Interval: 15 * time.Minute, Timeout: 10 * time.Minute})
+		h.advance(14 * time.Minute)
+		assert.Equal(t, 1, h.jobCount())
+
+		h.advance(time.Minute)
+		require.Equal(t, []time.Duration{5 * time.Minute, 10 * time.Minute}, h.jobTimeouts())
+
+		// Disabling while waiting stops the timer and prevents further ticks.
+		h.notify(Schedule{Enabled: false, Interval: 15 * time.Minute, Timeout: 10 * time.Minute})
+		h.advance(2 * time.Hour)
+		assert.Equal(t, 2, h.jobCount())
 	})
 }
 
-func TestScheduler_TickAppliesUpdatedTimeout(t *testing.T) {
+func TestScheduler_RunOutcomes(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		_, stop := h.start(t)
-		defer stop()
 
-		synctest.Wait()
-		time.Sleep(60 * time.Minute)
-		synctest.Wait()
-
-		calls := h.job.calls()
-		require.Len(t, calls, 1)
-		require.True(t, calls[0].hasDeadline)
-		assert.Equal(t, 5*time.Minute, calls[0].deadline.Sub(calls[0].calledAt))
-
-		h.setSchedule(Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  15 * time.Minute,
-		})
-		h.changes <- struct{}{}
-		synctest.Wait()
-
-		time.Sleep(60 * time.Minute)
-		synctest.Wait()
-
-		calls = h.job.calls()
-		require.Len(t, calls, 2)
-		require.True(t, calls[1].hasDeadline)
-		assert.Equal(t, 15*time.Minute, calls[1].deadline.Sub(calls[1].calledAt))
-	})
-}
-
-func TestScheduler_IntervalChangeRestartsTimer(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		time.Sleep(30 * time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 0, h.job.count())
-
-		h.setSchedule(Schedule{
-			Enabled:  true,
-			Interval: 15 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		h.changes <- struct{}{}
-		synctest.Wait()
-
-		time.Sleep(14 * time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 0, h.job.count())
-
-		time.Sleep(time.Minute)
-		synctest.Wait()
-
-		require.Len(t, h.job.calls(), 1)
-	})
-}
-
-func TestScheduler_DisableWhileWaitingStopsTimerAndPreventsTicks(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-
-		h.setSchedule(Schedule{
-			Enabled:  false,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		h.changes <- struct{}{}
-		synctest.Wait()
-
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job disabled"))
-
-		time.Sleep(2 * time.Hour)
-		synctest.Wait()
-		assert.Equal(t, 0, h.job.count())
-	})
-}
-
-func TestScheduler_ErrSkippedLogsInfoAndContinues(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 30 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		h.job.setFn(func(_ context.Context) error {
-			return fmt.Errorf("%w: already running", ErrSkipped)
-		})
-
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		time.Sleep(30 * time.Minute)
-		synctest.Wait()
-
-		assert.Equal(t, 1, h.job.count())
-		skippedLog, ok := h.logs.find(logrus.InfoLevel, "scheduled job skipped")
-		require.True(t, ok)
-		assert.Equal(t, "backup", skippedLog.fields["job"])
-		assert.Contains(t, skippedLog.fields["reason"], "already running")
-		_, hasErrField := skippedLog.fields[logrus.ErrorKey]
-		assert.False(t, hasErrField)
-
-		h.job.setFn(nil)
-		time.Sleep(30 * time.Minute)
-		synctest.Wait()
-
-		assert.Equal(t, 2, h.job.count())
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job completed"))
-		for _, entry := range h.logs.snapshot() {
-			assert.NotEqual(t, logrus.ErrorLevel, entry.level)
-		}
-	})
-}
-
-func TestScheduler_JobErrorLogsErrorAndContinues(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 30 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		jobErr := errors.New("upstream unavailable")
-		h.job.setFn(func(_ context.Context) error {
-			return jobErr
-		})
-
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		time.Sleep(30 * time.Minute)
-		synctest.Wait()
-
-		assert.Equal(t, 1, h.job.count())
-		errLog, ok := h.logs.find(logrus.ErrorLevel, "scheduled job failed")
-		require.True(t, ok)
-		assert.Equal(t, "backup", errLog.fields["job"])
-		assert.ErrorIs(t, errLog.err, jobErr)
-
-		h.job.setFn(nil)
-		time.Sleep(30 * time.Minute)
-		synctest.Wait()
-
-		assert.Equal(t, 2, h.job.count())
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job completed"))
-	})
-}
-
-func TestScheduler_RunTimeoutWhileParentLiveLogsErrorAndContinues(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 30 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		h.job.setFn(func(runCtx context.Context) error {
-			<-runCtx.Done()
-			return runCtx.Err()
-		})
-
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		time.Sleep(30 * time.Minute)
-		synctest.Wait()
-
-		assert.Equal(t, 1, h.job.count())
-		assert.False(t, h.logs.hasEntry(logrus.ErrorLevel, "scheduled job failed"))
-
-		time.Sleep(5 * time.Minute)
-		synctest.Wait()
-
-		errLog, ok := h.logs.find(logrus.ErrorLevel, "scheduled job failed")
-		require.True(t, ok)
-		assert.Equal(t, "backup", errLog.fields["job"])
-		assert.ErrorIs(t, errLog.err, context.DeadlineExceeded)
-
-		h.job.setFn(nil)
-		time.Sleep(30 * time.Minute)
-		synctest.Wait()
-
-		assert.Equal(t, 2, h.job.count())
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job completed"))
-	})
-}
-
-func TestScheduler_ScheduleLoadErrorRetriesAndRecovers(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{})
-		loadErr := errors.New("db unavailable")
-		h.setLoadError(loadErr)
-
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		assert.Equal(t, int32(1), h.loadCalls.Load())
-		errLog, ok := h.logs.find(logrus.ErrorLevel, "failed to load schedule; retrying in 1m")
-		require.True(t, ok)
-		assert.Equal(t, "backup", errLog.fields["job"])
-		assert.ErrorIs(t, errLog.err, loadErr)
-
-		h.setSchedule(Schedule{
-			Enabled:  true,
-			Interval: 30 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-
-		time.Sleep(time.Minute - time.Second)
-		synctest.Wait()
-		assert.Equal(t, int32(1), h.loadCalls.Load())
-
-		time.Sleep(time.Second)
-		synctest.Wait()
-		assert.Equal(t, int32(2), h.loadCalls.Load())
-		assert.Equal(t, 0, h.job.count())
-
-		time.Sleep(30 * time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 1, h.job.count())
-	})
-}
-
-func TestScheduler_ScheduleLoadErrorWakesEarlyOnChange(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{})
-		h.setLoadError(errors.New("db unavailable"))
-
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		assert.Equal(t, int32(1), h.loadCalls.Load())
-
-		h.setSchedule(Schedule{
-			Enabled:  true,
-			Interval: 45 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		h.changes <- struct{}{}
-		synctest.Wait()
-
-		assert.Equal(t, int32(2), h.loadCalls.Load())
-		assert.Equal(t, 0, h.job.count())
-
-		time.Sleep(44 * time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 0, h.job.count())
-
-		time.Sleep(time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 1, h.job.count())
-	})
-}
-
-func TestScheduler_InvalidEnabledScheduleLogsErrorRetriesAndRecovers(t *testing.T) {
-	t.Parallel()
+	jobErr := errors.New("upstream unavailable")
 
 	tests := []struct {
-		name     string
-		schedule Schedule
+		name      string
+		jobFn     func(context.Context) error
+		extraWait time.Duration
+		assertLog func(t *testing.T, h *schedulerHarness)
 	}{
 		{
-			name: "zero interval",
-			schedule: Schedule{
-				Enabled:  true,
-				Interval: 0,
-				Timeout:  5 * time.Minute,
+			name: "ErrSkipped logs info without error",
+			jobFn: func(_ context.Context) error {
+				return fmt.Errorf("%w: already running", ErrSkipped)
+			},
+			assertLog: func(t *testing.T, h *schedulerHarness) {
+				entry, ok := h.findLog(logrus.InfoLevel, "scheduled job skipped")
+				require.True(t, ok)
+				assert.Equal(t, "backup", entry.Data["job"])
+				assert.Contains(t, entry.Data["reason"], "already running")
+				assert.NotContains(t, entry.Data, logrus.ErrorKey)
+				h.assertNoErrorLogs(t)
 			},
 		},
 		{
-			name: "negative interval",
-			schedule: Schedule{
-				Enabled:  true,
-				Interval: -time.Minute,
-				Timeout:  5 * time.Minute,
+			name: "job error logs error",
+			jobFn: func(_ context.Context) error {
+				return jobErr
+			},
+			assertLog: func(t *testing.T, h *schedulerHarness) {
+				entry, ok := h.findLog(logrus.ErrorLevel, "scheduled job failed")
+				require.True(t, ok)
+				assert.Equal(t, "backup", entry.Data["job"])
+				assert.ErrorIs(t, entry.Data[logrus.ErrorKey].(error), jobErr)
 			},
 		},
 		{
-			name: "zero timeout",
-			schedule: Schedule{
-				Enabled:  true,
-				Interval: 30 * time.Minute,
-				Timeout:  0,
+			name: "per-run timeout while parent live logs error",
+			jobFn: func(runCtx context.Context) error {
+				<-runCtx.Done()
+				return runCtx.Err()
 			},
-		},
-		{
-			name: "negative timeout",
-			schedule: Schedule{
-				Enabled:  true,
-				Interval: 30 * time.Minute,
-				Timeout:  -time.Minute,
+			extraWait: 5 * time.Minute,
+			assertLog: func(t *testing.T, h *schedulerHarness) {
+				entry, ok := h.findLog(logrus.ErrorLevel, "scheduled job failed")
+				require.True(t, ok)
+				assert.Equal(t, "backup", entry.Data["job"])
+				assert.ErrorIs(t, entry.Data[logrus.ErrorKey].(error), context.DeadlineExceeded)
 			},
 		},
 	}
@@ -601,272 +281,283 @@ func TestScheduler_InvalidEnabledScheduleLogsErrorRetriesAndRecovers(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				h := newSchedulerHarness("backup", tc.schedule)
-				_, stop := h.start(t)
-				defer stop()
-
-				synctest.Wait()
-				assert.Equal(t, int32(1), h.loadCalls.Load())
-				assert.Equal(t, 0, h.job.count())
-
-				errLog, ok := h.logs.find(logrus.ErrorLevel, "invalid schedule")
-				require.True(t, ok)
-				assert.Equal(t, "backup", errLog.fields["job"])
-				assert.Equal(t, tc.schedule.Interval.String(), errLog.fields["interval"])
-				assert.Equal(t, tc.schedule.Timeout.String(), errLog.fields["timeout"])
-
-				h.setSchedule(Schedule{
+				h := newSchedulerHarness("backup", Schedule{
 					Enabled:  true,
 					Interval: 30 * time.Minute,
 					Timeout:  5 * time.Minute,
 				})
+				h.setJobFn(tc.jobFn)
+				h.start(t)
 
-				time.Sleep(time.Minute - time.Second)
-				synctest.Wait()
-				assert.Equal(t, int32(1), h.loadCalls.Load())
-				assert.Equal(t, 0, h.job.count())
+				h.advance(30 * time.Minute)
+				assert.Equal(t, 1, h.jobCount())
 
-				time.Sleep(time.Second)
-				synctest.Wait()
-				assert.Equal(t, int32(2), h.loadCalls.Load())
-				assert.Equal(t, 0, h.job.count())
+				if tc.extraWait > 0 {
+					assert.False(t, h.hasLog(logrus.ErrorLevel, "scheduled job failed"))
+					h.advance(tc.extraWait)
+				}
+				tc.assertLog(t, h)
 
-				time.Sleep(30 * time.Minute)
-				synctest.Wait()
-				assert.Equal(t, 1, h.job.count())
+				// Next tick succeeds and logs completion.
+				h.setJobFn(nil)
+				h.advance(30 * time.Minute)
+				assert.Equal(t, 2, h.jobCount())
+				assert.True(t, h.hasLog(logrus.InfoLevel, "scheduled job completed"))
 			})
 		})
 	}
 }
 
-func TestScheduler_InvalidEnabledScheduleWakesEarlyOnChange(t *testing.T) {
+func TestScheduler_RetryAndRecovery(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 0,
-			Timeout:  5 * time.Minute,
+
+	loadErr := errors.New("db unavailable")
+
+	modes := []struct {
+		name      string
+		setup     func() *schedulerHarness
+		assertLog func(t *testing.T, h *schedulerHarness)
+	}{
+		{
+			name: "load error",
+			setup: func() *schedulerHarness {
+				h := newSchedulerHarness("backup", Schedule{})
+				h.setLoadError(loadErr)
+				return h
+			},
+			assertLog: func(t *testing.T, h *schedulerHarness) {
+				entry, ok := h.findLog(logrus.ErrorLevel, "failed to load schedule; retrying in 1m")
+				require.True(t, ok)
+				assert.Equal(t, "backup", entry.Data["job"])
+				assert.ErrorIs(t, entry.Data[logrus.ErrorKey].(error), loadErr)
+			},
+		},
+		{
+			name: "invalid schedule",
+			setup: func() *schedulerHarness {
+				return newSchedulerHarness("backup", Schedule{Enabled: true, Interval: 0, Timeout: 5 * time.Minute})
+			},
+			assertLog: func(t *testing.T, h *schedulerHarness) {
+				entry, ok := h.findLog(logrus.ErrorLevel, "invalid schedule")
+				require.True(t, ok)
+				assert.Equal(t, "backup", entry.Data["job"])
+				assert.Equal(t, "0s", entry.Data["interval"])
+				assert.Equal(t, "5m0s", entry.Data["timeout"])
+			},
+		},
+	}
+
+	for _, mode := range modes {
+		t.Run(mode.name+"/retries after 1m", func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				h := mode.setup()
+				h.start(t)
+
+				assert.Equal(t, int32(1), h.loadCalls.Load())
+				mode.assertLog(t, h)
+
+				h.setSchedule(Schedule{Enabled: true, Interval: 30 * time.Minute, Timeout: 5 * time.Minute})
+				h.advance(time.Minute - time.Second)
+				assert.Equal(t, int32(1), h.loadCalls.Load())
+
+				h.advance(time.Second)
+				assert.Equal(t, int32(2), h.loadCalls.Load())
+				assert.Equal(t, 0, h.jobCount())
+
+				h.advance(30 * time.Minute)
+				assert.Equal(t, 1, h.jobCount())
+			})
 		})
-		_, stop := h.start(t)
-		defer stop()
 
-		synctest.Wait()
-		assert.Equal(t, int32(1), h.loadCalls.Load())
-		assert.True(t, h.logs.hasEntry(logrus.ErrorLevel, "invalid schedule"))
+		t.Run(mode.name+"/wakes early on change", func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				h := mode.setup()
+				h.start(t)
 
-		h.setSchedule(Schedule{
-			Enabled:  true,
-			Interval: 20 * time.Minute,
-			Timeout:  5 * time.Minute,
+				assert.Equal(t, int32(1), h.loadCalls.Load())
+				h.notify(Schedule{Enabled: true, Interval: 20 * time.Minute, Timeout: 5 * time.Minute})
+				assert.Equal(t, int32(2), h.loadCalls.Load())
+				assert.Equal(t, 0, h.jobCount())
+
+				h.advance(19 * time.Minute)
+				assert.Equal(t, 0, h.jobCount())
+
+				h.advance(time.Minute)
+				assert.Equal(t, 1, h.jobCount())
+			})
 		})
-		h.changes <- struct{}{}
-		synctest.Wait()
+	}
+}
 
-		assert.Equal(t, int32(2), h.loadCalls.Load())
-		assert.Equal(t, 0, h.job.count())
+func TestScheduler_InvalidScheduleVariants(t *testing.T) {
+	t.Parallel()
 
-		time.Sleep(19 * time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 0, h.job.count())
+	cases := []struct {
+		name     string
+		schedule Schedule
+	}{
+		{"zero interval", Schedule{Enabled: true, Interval: 0, Timeout: 5 * time.Minute}},
+		{"negative interval", Schedule{Enabled: true, Interval: -time.Minute, Timeout: 5 * time.Minute}},
+		{"zero timeout", Schedule{Enabled: true, Interval: 30 * time.Minute, Timeout: 0}},
+		{"negative timeout", Schedule{Enabled: true, Interval: 30 * time.Minute, Timeout: -time.Minute}},
+	}
 
-		time.Sleep(time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 1, h.job.count())
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				h := newSchedulerHarness("backup", tc.schedule)
+				h.start(t)
+
+				assert.Equal(t, 0, h.jobCount())
+				entry, ok := h.findLog(logrus.ErrorLevel, "invalid schedule")
+				require.True(t, ok)
+				assert.Equal(t, tc.schedule.Interval.String(), entry.Data["interval"])
+				assert.Equal(t, tc.schedule.Timeout.String(), entry.Data["timeout"])
+			})
+		})
+	}
+}
+
+func TestScheduler_Cancellation(t *testing.T) {
+	t.Parallel()
+
+	t.Run("while disabled", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := newSchedulerHarness("backup", Schedule{Enabled: false})
+			_, stop := h.start(t)
+			assert.True(t, h.hasLog(logrus.InfoLevel, "scheduled job disabled"))
+
+			stop()
+			assert.True(t, h.hasLog(logrus.InfoLevel, "scheduled job stopped"))
+		})
+	})
+
+	t.Run("while enabled", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := newSchedulerHarness("backup", Schedule{Enabled: true, Interval: 60 * time.Minute, Timeout: 5 * time.Minute})
+			_, stop := h.start(t)
+
+			stop()
+			assert.True(t, h.hasLog(logrus.InfoLevel, "scheduled job stopped"))
+			assert.Equal(t, 0, h.jobCount())
+		})
+	})
+
+	t.Run("during in-flight job", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := newSchedulerHarness("backup", Schedule{Enabled: true, Interval: 60 * time.Minute, Timeout: 5 * time.Minute})
+			h.setJobFn(func(runCtx context.Context) error {
+				<-runCtx.Done()
+				return runCtx.Err()
+			})
+			_, stop := h.start(t)
+
+			h.advance(60 * time.Minute)
+			assert.Equal(t, 1, h.jobCount())
+
+			stop()
+			assert.True(t, h.hasLog(logrus.InfoLevel, "scheduled job stopped during shutdown"))
+			h.assertNoErrorLogs(t)
+		})
+	})
+
+	t.Run("job succeeds concurrently with cancel", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := newSchedulerHarness("backup", Schedule{Enabled: true, Interval: 60 * time.Minute, Timeout: 5 * time.Minute})
+			release := make(chan struct{})
+			h.setJobFn(func(_ context.Context) error {
+				<-release
+				return nil
+			})
+			cancel, stop := h.start(t)
+
+			h.advance(60 * time.Minute)
+			assert.Equal(t, 1, h.jobCount())
+
+			cancel()
+			synctest.Wait()
+			close(release)
+			stop()
+
+			assert.True(t, h.hasLog(logrus.InfoLevel, "scheduled job completed"))
+			assert.False(t, h.hasLog(logrus.InfoLevel, "scheduled job stopped during shutdown"))
+			assert.Equal(t, int32(1), h.loadCalls.Load())
+			h.assertNoErrorLogs(t)
+		})
 	})
 }
 
-func TestScheduler_CancelWhileDisabledStopsCleanly(t *testing.T) {
+func TestScheduler_ClosedChangesChannel(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{Enabled: false})
-		_, stop := h.start(t)
-		defer stop()
 
-		synctest.Wait()
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job disabled"))
+	t.Run("while disabled does not spin", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := newSchedulerHarness("backup", Schedule{Enabled: false})
+			_, stop := h.start(t)
+			assert.True(t, h.hasLog(logrus.InfoLevel, "scheduled job disabled"))
 
-		stop()
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job stopped"))
-	})
-}
+			close(h.changes)
+			synctest.Wait()
 
-func TestScheduler_CancelWhileEnabledStopsTimerAndExits(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
+			stop()
+			assert.Equal(t, int32(1), h.loadCalls.Load())
 		})
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-
-		stop()
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job stopped"))
-		assert.Equal(t, 0, h.job.count())
 	})
-}
 
-func TestScheduler_CancelDuringInFlightJobStopsCleanly(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
+	t.Run("while enabled continues ticking", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := newSchedulerHarness("backup", Schedule{Enabled: true, Interval: 60 * time.Minute, Timeout: 5 * time.Minute})
+			_, stop := h.start(t)
+
+			h.advance(20 * time.Minute)
+			close(h.changes)
+			synctest.Wait()
+			assert.Equal(t, int32(1), h.loadCalls.Load())
+
+			h.advance(39 * time.Minute)
+			assert.Equal(t, 0, h.jobCount())
+
+			h.advance(time.Minute)
+			assert.Equal(t, 1, h.jobCount())
+
+			stop()
+			assert.Equal(t, int32(2), h.loadCalls.Load())
 		})
-		h.job.setFn(func(runCtx context.Context) error {
-			<-runCtx.Done()
-			return runCtx.Err()
-		})
-
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		time.Sleep(60 * time.Minute)
-		synctest.Wait()
-
-		assert.Equal(t, 1, h.job.count())
-
-		stop()
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job stopped during shutdown"))
-		for _, entry := range h.logs.snapshot() {
-			assert.NotEqual(t, logrus.ErrorLevel, entry.level)
-		}
-	})
-}
-
-func TestScheduler_ClosedChangesChannelDoesNotSpin(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{Enabled: false})
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job disabled"))
-
-		close(h.changes)
-		synctest.Wait()
-
-		stop()
-		assert.Equal(t, int32(1), h.loadCalls.Load())
-	})
-}
-
-func TestScheduler_ClosedChangesChannelWhileEnabledContinuesTicking(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		time.Sleep(20 * time.Minute)
-		synctest.Wait()
-
-		close(h.changes)
-		synctest.Wait()
-		assert.Equal(t, int32(1), h.loadCalls.Load())
-
-		time.Sleep(39 * time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 0, h.job.count())
-
-		time.Sleep(time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 1, h.job.count())
-
-		stop()
-		assert.Equal(t, int32(2), h.loadCalls.Load())
 	})
 }
 
 func TestScheduler_ChangeQueuedDuringInFlightJobCoalescesLoad(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
+		h := newSchedulerHarness("backup", Schedule{Enabled: true, Interval: 60 * time.Minute, Timeout: 5 * time.Minute})
 		release := make(chan struct{})
-		h.job.setFn(func(_ context.Context) error {
-			h.setSchedule(Schedule{
-				Enabled:  true,
-				Interval: 15 * time.Minute,
-				Timeout:  10 * time.Minute,
-			})
+		h.setJobFn(func(_ context.Context) error {
+			h.setSchedule(Schedule{Enabled: true, Interval: 15 * time.Minute, Timeout: 10 * time.Minute})
 			h.changes <- struct{}{}
 			<-release
 			return nil
 		})
+		h.start(t)
 
-		_, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		time.Sleep(60 * time.Minute)
-		synctest.Wait()
-
+		h.advance(60 * time.Minute)
 		assert.Equal(t, int32(1), h.loadCalls.Load())
-		assert.Equal(t, 1, h.job.count())
+		assert.Equal(t, 1, h.jobCount())
 
-		h.job.setFn(nil)
+		h.setJobFn(nil)
 		close(release)
 		synctest.Wait()
-
 		assert.Equal(t, int32(2), h.loadCalls.Load())
 
-		time.Sleep(15 * time.Minute)
-		synctest.Wait()
-
-		calls := h.job.calls()
-		require.Len(t, calls, 2)
-		require.True(t, calls[1].hasDeadline)
-		assert.Equal(t, 10*time.Minute, calls[1].deadline.Sub(calls[1].calledAt))
-	})
-}
-
-func TestScheduler_JobSuccessConcurrentWithCancelLogsCompleted(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		h := newSchedulerHarness("backup", Schedule{
-			Enabled:  true,
-			Interval: 60 * time.Minute,
-			Timeout:  5 * time.Minute,
-		})
-		release := make(chan struct{})
-		h.job.setFn(func(_ context.Context) error {
-			<-release
-			return nil
-		})
-
-		cancel, stop := h.start(t)
-		defer stop()
-
-		synctest.Wait()
-		time.Sleep(60 * time.Minute)
-		synctest.Wait()
-		assert.Equal(t, 1, h.job.count())
-
-		cancel()
-		synctest.Wait()
-		close(release)
-		stop()
-
-		assert.True(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job completed"))
-		assert.False(t, h.logs.hasEntry(logrus.InfoLevel, "scheduled job stopped during shutdown"))
-		assert.Equal(t, int32(1), h.loadCalls.Load())
-		for _, entry := range h.logs.snapshot() {
-			assert.NotEqual(t, logrus.ErrorLevel, entry.level)
-		}
+		h.advance(15 * time.Minute)
+		require.Equal(t, []time.Duration{5 * time.Minute, 10 * time.Minute}, h.jobTimeouts())
 	})
 }
