@@ -152,26 +152,6 @@ func TestOperator_Run_ExitsOnClosedChannel(t *testing.T) {
 	wg.Wait()
 }
 
-type recordingTx struct {
-	commitErr      error
-	commitCalled   bool
-	rollbackCalled bool
-	onCommit       func()
-}
-
-func (r *recordingTx) Commit(ctx context.Context) error {
-	r.commitCalled = true
-	if r.onCommit != nil {
-		r.onCommit()
-	}
-	return r.commitErr
-}
-
-func (r *recordingTx) Rollback(ctx context.Context) error {
-	r.rollbackCalled = true
-	return nil
-}
-
 type recordingPostCommitAction struct {
 	performErr        error
 	onPerform         func()
@@ -193,97 +173,89 @@ func (a *recordingPostCommitAction) AfterCommit() {
 	}
 }
 
-func TestOperator_processItem_PostCommitRunsAfterCommit(t *testing.T) {
-	ctx := context.Background()
-	mockStorage := &MockIStorage{}
-
-	var order []string
-	tx := &recordingTx{
-		onCommit: func() { order = append(order, "commit") },
-	}
-	wt := storage.NewWriterForTestWithTx(tx)
-	action := &recordingPostCommitAction{
-		onPerform:     func() { order = append(order, "perform") },
-		onAfterCommit: func() { order = append(order, "after_commit") },
-	}
-
-	mockStorage.EXPECT().
-		Write(mock.Anything).
-		Return(wt, nil)
-
-	queue := make(chan ActionItem, 1)
-	op := NewOperator(mockStorage, queue)
-
-	respCh := make(chan ActionItemResponse, 1)
-	queue <- ActionItem{ctx: ctx, action: action, response: respCh}
-	close(queue)
-
-	op.Run()
-
-	resp := <-respCh
-	require.NoError(t, resp.err)
-	assert.True(t, tx.commitCalled)
-	assert.False(t, tx.rollbackCalled)
-	assert.True(t, action.afterCommitCalled)
-	assert.Equal(t, []string{"perform", "commit", "after_commit"}, order)
-	mockStorage.AssertExpectations(t)
-}
-
-func TestOperator_processItem_PostCommitSkippedOnPerformError(t *testing.T) {
-	ctx := context.Background()
+func TestOperator_processItem_PostCommit(t *testing.T) {
 	performErr := errors.New("perform failed")
-	mockStorage := &MockIStorage{}
-
-	tx := &recordingTx{}
-	wt := storage.NewWriterForTestWithTx(tx)
-	action := &recordingPostCommitAction{performErr: performErr}
-
-	mockStorage.EXPECT().
-		Write(mock.Anything).
-		Return(wt, nil)
-
-	queue := make(chan ActionItem, 1)
-	op := NewOperator(mockStorage, queue)
-
-	respCh := make(chan ActionItemResponse, 1)
-	queue <- ActionItem{ctx: ctx, action: action, response: respCh}
-	close(queue)
-
-	op.Run()
-
-	resp := <-respCh
-	assert.ErrorIs(t, resp.err, performErr)
-	assert.False(t, tx.commitCalled)
-	assert.True(t, tx.rollbackCalled)
-	assert.False(t, action.afterCommitCalled)
-	mockStorage.AssertExpectations(t)
-}
-
-func TestOperator_processItem_PostCommitSkippedOnCommitError(t *testing.T) {
-	ctx := context.Background()
 	commitErr := errors.New("commit failed")
-	mockStorage := &MockIStorage{}
 
-	tx := &recordingTx{commitErr: commitErr}
-	wt := storage.NewWriterForTestWithTx(tx)
-	action := &recordingPostCommitAction{}
+	tests := []struct {
+		name            string
+		performErr      error
+		commitErr       error
+		wantErr         error
+		wantCommit      bool
+		wantRollback    bool
+		wantAfterCommit bool
+		wantOrder       []string
+	}{
+		{
+			name:            "runs after commit",
+			wantCommit:      true,
+			wantRollback:    false,
+			wantAfterCommit: true,
+			wantOrder:       []string{"perform", "commit", "after_commit"},
+		},
+		{
+			name:            "skipped on perform error",
+			performErr:      performErr,
+			wantErr:         performErr,
+			wantCommit:      false,
+			wantRollback:    true,
+			wantAfterCommit: false,
+		},
+		{
+			name:            "skipped on commit error",
+			commitErr:       commitErr,
+			wantErr:         commitErr,
+			wantCommit:      true,
+			wantAfterCommit: false,
+		},
+	}
 
-	mockStorage.EXPECT().
-		Write(mock.Anything).
-		Return(wt, nil)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			mockStorage := &MockIStorage{}
 
-	queue := make(chan ActionItem, 1)
-	op := NewOperator(mockStorage, queue)
+			var order []string
+			tx := &mockTx{
+				commitErr: tt.commitErr,
+				onCommit:  func() { order = append(order, "commit") },
+			}
+			wt := storage.NewWriterForTestWithTx(tx)
+			action := &recordingPostCommitAction{
+				performErr:    tt.performErr,
+				onPerform:     func() { order = append(order, "perform") },
+				onAfterCommit: func() { order = append(order, "after_commit") },
+			}
 
-	respCh := make(chan ActionItemResponse, 1)
-	queue <- ActionItem{ctx: ctx, action: action, response: respCh}
-	close(queue)
+			mockStorage.EXPECT().
+				Write(mock.Anything).
+				Return(wt, nil)
 
-	op.Run()
+			queue := make(chan ActionItem, 1)
+			op := NewOperator(mockStorage, queue)
 
-	resp := <-respCh
-	assert.ErrorIs(t, resp.err, commitErr)
-	assert.True(t, tx.commitCalled)
-	assert.False(t, action.afterCommitCalled)
-	mockStorage.AssertExpectations(t)
+			respCh := make(chan ActionItemResponse, 1)
+			queue <- ActionItem{ctx: ctx, action: action, response: respCh}
+			close(queue)
+
+			op.Run()
+
+			resp := <-respCh
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, resp.err, tt.wantErr)
+			} else {
+				require.NoError(t, resp.err)
+			}
+			assert.Equal(t, tt.wantCommit, tx.commitCalled)
+			if !errors.Is(tt.wantErr, commitErr) {
+				assert.Equal(t, tt.wantRollback, tx.rollbackCalled)
+			}
+			assert.Equal(t, tt.wantAfterCommit, action.afterCommitCalled)
+			if tt.wantOrder != nil {
+				assert.Equal(t, tt.wantOrder, order)
+			}
+			mockStorage.AssertExpectations(t)
+		})
+	}
 }

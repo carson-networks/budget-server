@@ -9,10 +9,14 @@ type mockTx struct {
 	rollbackErr    error
 	commitCalled   bool
 	rollbackCalled bool
+	onCommit       func()
 }
 
 func (m *mockTx) Commit(ctx context.Context) error {
 	m.commitCalled = true
+	if m.onCommit != nil {
+		m.onCommit()
+	}
 	return m.commitErr
 }
 
