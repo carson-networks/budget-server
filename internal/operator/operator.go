@@ -51,6 +51,10 @@ func (o *Operator) processItem(item ActionItem) {
 		return
 	}
 
+	if postCommit, ok := item.action.(actions.IPostCommitAction); ok {
+		postCommit.AfterCommit()
+	}
+
 	item.response <- ActionItemResponse{}
 }
 
