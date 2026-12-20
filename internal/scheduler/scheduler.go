@@ -79,17 +79,6 @@ func (s *Scheduler) Run(ctx context.Context) {
 			return
 		}
 
-		// Drain one stale notification before reading so updates queued during runOnce do not trigger a duplicate load.
-		if changes != nil {
-			select {
-			case _, ok := <-changes:
-				if !ok {
-					changes = nil
-				}
-			default:
-			}
-		}
-
 		schedule, err := s.loadSchedule(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
