@@ -18,11 +18,9 @@ type Syncer interface {
 
 var _ Syncer = (*Orchestrator)(nil)
 
-func NewScheduler(
-	name string,
-	syncType syncstore.SyncType,
+func NewPlaidScheduler(
 	syncer Syncer,
-	loadSettings func(ctx context.Context) (settingsstore.ProviderSyncSettings, error),
+	loadSettings func(ctx context.Context) (settingsstore.SyncSettings, error),
 	changes <-chan struct{},
 	logger *logrus.Logger,
 ) *scheduler.Scheduler {
@@ -33,9 +31,9 @@ func NewScheduler(
 		panic("sync: loadSettings must not be nil")
 	}
 	return scheduler.New(scheduler.Config{
-		Name: name,
+		Name: "sync:plaid",
 		Run: func(ctx context.Context) error {
-			err := syncer.SyncProvider(ctx, syncType)
+			err := syncer.SyncProvider(ctx, syncstore.SyncType_Plaid)
 			if errors.Is(err, ErrSyncInProgress) {
 				// Wrap both sentinels so scheduler logs skip status while preserving ErrSyncInProgress.
 				return fmt.Errorf("%w: %w", scheduler.ErrSkipped, err)
@@ -48,9 +46,9 @@ func NewScheduler(
 				return scheduler.Schedule{}, err
 			}
 			return scheduler.Schedule{
-				Enabled:  cfg.Enabled,
-				Interval: cfg.Interval(),
-				Timeout:  cfg.Timeout(),
+				Enabled:  cfg.Plaid.Enabled,
+				Interval: cfg.Plaid.Interval(),
+				Timeout:  cfg.Plaid.Timeout(),
 			}, nil
 		},
 		Changes: changes,

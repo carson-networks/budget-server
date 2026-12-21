@@ -31,7 +31,7 @@ func startScheduler(t *testing.T, s *scheduler.Scheduler) func() {
 	}
 }
 
-func TestNewScheduler_RunsSyncProviderWithSettingsSchedule(t *testing.T) {
+func TestNewPlaidScheduler_RunsSyncProviderWithSettingsSchedule(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		syncer := NewMockIOrchestrator(t)
@@ -44,15 +44,15 @@ func TestNewScheduler_RunsSyncProviderWithSettingsSchedule(t *testing.T) {
 			Return(nil).
 			Once()
 
-		sched := NewScheduler(
-			"sync:plaid",
-			syncstore.SyncType_Plaid,
+		sched := NewPlaidScheduler(
 			syncer,
-			func(_ context.Context) (settingsstore.ProviderSyncSettings, error) {
-				return settingsstore.ProviderSyncSettings{
-					Enabled:         true,
-					IntervalMinutes: 30,
-					TimeoutMinutes:  7,
+			func(_ context.Context) (settingsstore.SyncSettings, error) {
+				return settingsstore.SyncSettings{
+					Plaid: settingsstore.ProviderSyncSettings{
+						Enabled:         true,
+						IntervalMinutes: 30,
+						TimeoutMinutes:  7,
+					},
 				}, nil
 			},
 			nil,
@@ -75,22 +75,22 @@ func TestNewScheduler_RunsSyncProviderWithSettingsSchedule(t *testing.T) {
 	})
 }
 
-func TestNewScheduler_ErrSyncInProgressContinuesNextTick(t *testing.T) {
+func TestNewPlaidScheduler_ErrSyncInProgressContinuesNextTick(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		syncer := NewMockIOrchestrator(t)
 		syncer.EXPECT().SyncProvider(mock.Anything, syncstore.SyncType_Plaid).Return(ErrSyncInProgress).Once()
 		syncer.EXPECT().SyncProvider(mock.Anything, syncstore.SyncType_Plaid).Return(nil).Once()
 
-		sched := NewScheduler(
-			"sync:plaid",
-			syncstore.SyncType_Plaid,
+		sched := NewPlaidScheduler(
 			syncer,
-			func(_ context.Context) (settingsstore.ProviderSyncSettings, error) {
-				return settingsstore.ProviderSyncSettings{
-					Enabled:         true,
-					IntervalMinutes: 15,
-					TimeoutMinutes:  5,
+			func(_ context.Context) (settingsstore.SyncSettings, error) {
+				return settingsstore.SyncSettings{
+					Plaid: settingsstore.ProviderSyncSettings{
+						Enabled:         true,
+						IntervalMinutes: 15,
+						TimeoutMinutes:  5,
+					},
 				}, nil
 			},
 			nil,
@@ -111,7 +111,7 @@ func TestNewScheduler_ErrSyncInProgressContinuesNextTick(t *testing.T) {
 	})
 }
 
-func TestNewScheduler_PropagatesLoadSettingsError(t *testing.T) {
+func TestNewPlaidScheduler_PropagatesLoadSettingsError(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		syncer := NewMockIOrchestrator(t)
@@ -122,19 +122,19 @@ func TestNewScheduler_PropagatesLoadSettingsError(t *testing.T) {
 		fail.Store(true)
 		var loadCalls atomic.Int32
 
-		sched := NewScheduler(
-			"sync:plaid",
-			syncstore.SyncType_Plaid,
+		sched := NewPlaidScheduler(
 			syncer,
-			func(_ context.Context) (settingsstore.ProviderSyncSettings, error) {
+			func(_ context.Context) (settingsstore.SyncSettings, error) {
 				loadCalls.Add(1)
 				if fail.Load() {
-					return settingsstore.ProviderSyncSettings{}, loadErr
+					return settingsstore.SyncSettings{}, loadErr
 				}
-				return settingsstore.ProviderSyncSettings{
-					Enabled:         true,
-					IntervalMinutes: 20,
-					TimeoutMinutes:  5,
+				return settingsstore.SyncSettings{
+					Plaid: settingsstore.ProviderSyncSettings{
+						Enabled:         true,
+						IntervalMinutes: 20,
+						TimeoutMinutes:  5,
+					},
 				}, nil
 			},
 			nil,

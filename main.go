@@ -17,7 +17,6 @@ import (
 	"github.com/carson-networks/budget-server/internal/settings"
 	"github.com/carson-networks/budget-server/internal/storage"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
-	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
 	"github.com/carson-networks/budget-server/internal/sync/providers"
 )
@@ -55,16 +54,10 @@ func main() {
 	syncChanges, unsubscribeSync := settingsNotifier.SubscribeSync()
 	defer unsubscribeSync()
 
-	plaidScheduler := budgetsync.NewScheduler(
-		"sync:plaid",
-		syncstore.SyncType_Plaid,
+	plaidScheduler := budgetsync.NewPlaidScheduler(
 		orchestrator,
-		func(ctx context.Context) (settingsstore.ProviderSyncSettings, error) {
-			cfg, err := dbStorage.Read().InstanceSettings.GetSync(ctx)
-			if err != nil {
-				return settingsstore.ProviderSyncSettings{}, err
-			}
-			return cfg.Plaid, nil
+		func(ctx context.Context) (settingsstore.SyncSettings, error) {
+			return dbStorage.Read().InstanceSettings.GetSync(ctx)
 		},
 		syncChanges,
 		logger,
