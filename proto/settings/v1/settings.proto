@@ -9,13 +9,17 @@ service SettingsService {
   rpc UpdateInstanceSettings(UpdateInstanceSettingsRequest) returns (UpdateInstanceSettingsResponse);
 }
 
-message SyncSettings {
+message ProviderSyncSettings {
   bool enabled = 1;
   int32 interval_minutes = 2;
   int32 timeout_minutes = 3;
 }
 
-// One field per instance namespace; every field is always populated (defaults when unsaved).
+message SyncSettings {
+  ProviderSyncSettings plaid = 1;
+}
+
+// One field per instance namespace; empty when unsaved.
 message InstanceSettings {
   SyncSettings sync = 1;
 }

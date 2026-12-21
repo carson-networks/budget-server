@@ -22,7 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type SyncSettings struct {
+type ProviderSyncSettings struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Enabled         bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	IntervalMinutes int32                  `protobuf:"varint,2,opt,name=interval_minutes,json=intervalMinutes,proto3" json:"interval_minutes,omitempty"`
@@ -31,9 +31,67 @@ type SyncSettings struct {
 	sizeCache       protoimpl.SizeCache
 }
 
+func (x *ProviderSyncSettings) Reset() {
+	*x = ProviderSyncSettings{}
+	mi := &file_settings_v1_settings_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProviderSyncSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProviderSyncSettings) ProtoMessage() {}
+
+func (x *ProviderSyncSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_settings_v1_settings_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProviderSyncSettings.ProtoReflect.Descriptor instead.
+func (*ProviderSyncSettings) Descriptor() ([]byte, []int) {
+	return file_settings_v1_settings_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ProviderSyncSettings) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *ProviderSyncSettings) GetIntervalMinutes() int32 {
+	if x != nil {
+		return x.IntervalMinutes
+	}
+	return 0
+}
+
+func (x *ProviderSyncSettings) GetTimeoutMinutes() int32 {
+	if x != nil {
+		return x.TimeoutMinutes
+	}
+	return 0
+}
+
+type SyncSettings struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Plaid         *ProviderSyncSettings  `protobuf:"bytes,1,opt,name=plaid,proto3" json:"plaid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
 func (x *SyncSettings) Reset() {
 	*x = SyncSettings{}
-	mi := &file_settings_v1_settings_proto_msgTypes[0]
+	mi := &file_settings_v1_settings_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45,7 +103,7 @@ func (x *SyncSettings) String() string {
 func (*SyncSettings) ProtoMessage() {}
 
 func (x *SyncSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_settings_v1_settings_proto_msgTypes[0]
+	mi := &file_settings_v1_settings_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58,28 +116,14 @@ func (x *SyncSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncSettings.ProtoReflect.Descriptor instead.
 func (*SyncSettings) Descriptor() ([]byte, []int) {
-	return file_settings_v1_settings_proto_rawDescGZIP(), []int{0}
+	return file_settings_v1_settings_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *SyncSettings) GetEnabled() bool {
+func (x *SyncSettings) GetPlaid() *ProviderSyncSettings {
 	if x != nil {
-		return x.Enabled
+		return x.Plaid
 	}
-	return false
-}
-
-func (x *SyncSettings) GetIntervalMinutes() int32 {
-	if x != nil {
-		return x.IntervalMinutes
-	}
-	return 0
-}
-
-func (x *SyncSettings) GetTimeoutMinutes() int32 {
-	if x != nil {
-		return x.TimeoutMinutes
-	}
-	return 0
+	return nil
 }
 
 // One field per instance namespace; every field is always populated (defaults when unsaved).
@@ -92,7 +136,7 @@ type InstanceSettings struct {
 
 func (x *InstanceSettings) Reset() {
 	*x = InstanceSettings{}
-	mi := &file_settings_v1_settings_proto_msgTypes[1]
+	mi := &file_settings_v1_settings_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -104,7 +148,7 @@ func (x *InstanceSettings) String() string {
 func (*InstanceSettings) ProtoMessage() {}
 
 func (x *InstanceSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_settings_v1_settings_proto_msgTypes[1]
+	mi := &file_settings_v1_settings_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -117,7 +161,7 @@ func (x *InstanceSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstanceSettings.ProtoReflect.Descriptor instead.
 func (*InstanceSettings) Descriptor() ([]byte, []int) {
-	return file_settings_v1_settings_proto_rawDescGZIP(), []int{1}
+	return file_settings_v1_settings_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *InstanceSettings) GetSync() *SyncSettings {
@@ -135,7 +179,7 @@ type GetInstanceSettingsRequest struct {
 
 func (x *GetInstanceSettingsRequest) Reset() {
 	*x = GetInstanceSettingsRequest{}
-	mi := &file_settings_v1_settings_proto_msgTypes[2]
+	mi := &file_settings_v1_settings_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -147,7 +191,7 @@ func (x *GetInstanceSettingsRequest) String() string {
 func (*GetInstanceSettingsRequest) ProtoMessage() {}
 
 func (x *GetInstanceSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_settings_v1_settings_proto_msgTypes[2]
+	mi := &file_settings_v1_settings_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -160,7 +204,7 @@ func (x *GetInstanceSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInstanceSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetInstanceSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_settings_v1_settings_proto_rawDescGZIP(), []int{2}
+	return file_settings_v1_settings_proto_rawDescGZIP(), []int{3}
 }
 
 type GetInstanceSettingsResponse struct {
@@ -172,7 +216,7 @@ type GetInstanceSettingsResponse struct {
 
 func (x *GetInstanceSettingsResponse) Reset() {
 	*x = GetInstanceSettingsResponse{}
-	mi := &file_settings_v1_settings_proto_msgTypes[3]
+	mi := &file_settings_v1_settings_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -184,7 +228,7 @@ func (x *GetInstanceSettingsResponse) String() string {
 func (*GetInstanceSettingsResponse) ProtoMessage() {}
 
 func (x *GetInstanceSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_settings_v1_settings_proto_msgTypes[3]
+	mi := &file_settings_v1_settings_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -197,7 +241,7 @@ func (x *GetInstanceSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInstanceSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetInstanceSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_settings_v1_settings_proto_rawDescGZIP(), []int{3}
+	return file_settings_v1_settings_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetInstanceSettingsResponse) GetSettings() *InstanceSettings {
@@ -220,7 +264,7 @@ type UpdateInstanceSettingsRequest struct {
 
 func (x *UpdateInstanceSettingsRequest) Reset() {
 	*x = UpdateInstanceSettingsRequest{}
-	mi := &file_settings_v1_settings_proto_msgTypes[4]
+	mi := &file_settings_v1_settings_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -232,7 +276,7 @@ func (x *UpdateInstanceSettingsRequest) String() string {
 func (*UpdateInstanceSettingsRequest) ProtoMessage() {}
 
 func (x *UpdateInstanceSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_settings_v1_settings_proto_msgTypes[4]
+	mi := &file_settings_v1_settings_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -245,7 +289,7 @@ func (x *UpdateInstanceSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInstanceSettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateInstanceSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_settings_v1_settings_proto_rawDescGZIP(), []int{4}
+	return file_settings_v1_settings_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *UpdateInstanceSettingsRequest) GetNamespace() isUpdateInstanceSettingsRequest_Namespace {
@@ -283,7 +327,7 @@ type UpdateInstanceSettingsResponse struct {
 
 func (x *UpdateInstanceSettingsResponse) Reset() {
 	*x = UpdateInstanceSettingsResponse{}
-	mi := &file_settings_v1_settings_proto_msgTypes[5]
+	mi := &file_settings_v1_settings_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -295,7 +339,7 @@ func (x *UpdateInstanceSettingsResponse) String() string {
 func (*UpdateInstanceSettingsResponse) ProtoMessage() {}
 
 func (x *UpdateInstanceSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_settings_v1_settings_proto_msgTypes[5]
+	mi := &file_settings_v1_settings_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -308,7 +352,7 @@ func (x *UpdateInstanceSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInstanceSettingsResponse.ProtoReflect.Descriptor instead.
 func (*UpdateInstanceSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_settings_v1_settings_proto_rawDescGZIP(), []int{5}
+	return file_settings_v1_settings_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *UpdateInstanceSettingsResponse) GetSettings() *InstanceSettings {
@@ -322,11 +366,13 @@ var File_settings_v1_settings_proto protoreflect.FileDescriptor
 
 const file_settings_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	"\x1asettings/v1/settings.proto\x12\vsettings.v1\"|\n" +
-	"\fSyncSettings\x12\x18\n" +
+	"\x1asettings/v1/settings.proto\x12\vsettings.v1\"\x84\x01\n" +
+	"\x14ProviderSyncSettings\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12)\n" +
 	"\x10interval_minutes\x18\x02 \x01(\x05R\x0fintervalMinutes\x12'\n" +
-	"\x0ftimeout_minutes\x18\x03 \x01(\x05R\x0etimeoutMinutes\"A\n" +
+	"\x0ftimeout_minutes\x18\x03 \x01(\x05R\x0etimeoutMinutes\"G\n" +
+	"\fSyncSettings\x127\n" +
+	"\x05plaid\x18\x01 \x01(\v2!.settings.v1.ProviderSyncSettingsR\x05plaid\"A\n" +
 	"\x10InstanceSettings\x12-\n" +
 	"\x04sync\x18\x01 \x01(\v2\x19.settings.v1.SyncSettingsR\x04sync\"\x1c\n" +
 	"\x1aGetInstanceSettingsRequest\"X\n" +
@@ -354,29 +400,31 @@ func file_settings_v1_settings_proto_rawDescGZIP() []byte {
 	return file_settings_v1_settings_proto_rawDescData
 }
 
-var file_settings_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_settings_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_settings_v1_settings_proto_goTypes = []any{
-	(*SyncSettings)(nil),                   // 0: settings.v1.SyncSettings
-	(*InstanceSettings)(nil),               // 1: settings.v1.InstanceSettings
-	(*GetInstanceSettingsRequest)(nil),     // 2: settings.v1.GetInstanceSettingsRequest
-	(*GetInstanceSettingsResponse)(nil),    // 3: settings.v1.GetInstanceSettingsResponse
-	(*UpdateInstanceSettingsRequest)(nil),  // 4: settings.v1.UpdateInstanceSettingsRequest
-	(*UpdateInstanceSettingsResponse)(nil), // 5: settings.v1.UpdateInstanceSettingsResponse
+	(*ProviderSyncSettings)(nil),           // 0: settings.v1.ProviderSyncSettings
+	(*SyncSettings)(nil),                   // 1: settings.v1.SyncSettings
+	(*InstanceSettings)(nil),               // 2: settings.v1.InstanceSettings
+	(*GetInstanceSettingsRequest)(nil),     // 3: settings.v1.GetInstanceSettingsRequest
+	(*GetInstanceSettingsResponse)(nil),    // 4: settings.v1.GetInstanceSettingsResponse
+	(*UpdateInstanceSettingsRequest)(nil),  // 5: settings.v1.UpdateInstanceSettingsRequest
+	(*UpdateInstanceSettingsResponse)(nil), // 6: settings.v1.UpdateInstanceSettingsResponse
 }
 var file_settings_v1_settings_proto_depIdxs = []int32{
-	0, // 0: settings.v1.InstanceSettings.sync:type_name -> settings.v1.SyncSettings
-	1, // 1: settings.v1.GetInstanceSettingsResponse.settings:type_name -> settings.v1.InstanceSettings
-	0, // 2: settings.v1.UpdateInstanceSettingsRequest.sync:type_name -> settings.v1.SyncSettings
-	1, // 3: settings.v1.UpdateInstanceSettingsResponse.settings:type_name -> settings.v1.InstanceSettings
-	2, // 4: settings.v1.SettingsService.GetInstanceSettings:input_type -> settings.v1.GetInstanceSettingsRequest
-	4, // 5: settings.v1.SettingsService.UpdateInstanceSettings:input_type -> settings.v1.UpdateInstanceSettingsRequest
-	3, // 6: settings.v1.SettingsService.GetInstanceSettings:output_type -> settings.v1.GetInstanceSettingsResponse
-	5, // 7: settings.v1.SettingsService.UpdateInstanceSettings:output_type -> settings.v1.UpdateInstanceSettingsResponse
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	0, // 0: settings.v1.SyncSettings.plaid:type_name -> settings.v1.ProviderSyncSettings
+	1, // 1: settings.v1.InstanceSettings.sync:type_name -> settings.v1.SyncSettings
+	2, // 2: settings.v1.GetInstanceSettingsResponse.settings:type_name -> settings.v1.InstanceSettings
+	1, // 3: settings.v1.UpdateInstanceSettingsRequest.sync:type_name -> settings.v1.SyncSettings
+	2, // 4: settings.v1.UpdateInstanceSettingsResponse.settings:type_name -> settings.v1.InstanceSettings
+	3, // 5: settings.v1.SettingsService.GetInstanceSettings:input_type -> settings.v1.GetInstanceSettingsRequest
+	5, // 6: settings.v1.SettingsService.UpdateInstanceSettings:input_type -> settings.v1.UpdateInstanceSettingsRequest
+	4, // 7: settings.v1.SettingsService.GetInstanceSettings:output_type -> settings.v1.GetInstanceSettingsResponse
+	6, // 8: settings.v1.SettingsService.UpdateInstanceSettings:output_type -> settings.v1.UpdateInstanceSettingsResponse
+	7, // [7:9] is the sub-list for method output_type
+	5, // [5:7] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_settings_v1_settings_proto_init() }
@@ -384,7 +432,7 @@ func file_settings_v1_settings_proto_init() {
 	if File_settings_v1_settings_proto != nil {
 		return
 	}
-	file_settings_v1_settings_proto_msgTypes[4].OneofWrappers = []any{
+	file_settings_v1_settings_proto_msgTypes[5].OneofWrappers = []any{
 		(*UpdateInstanceSettingsRequest_Sync)(nil),
 	}
 	type x struct{}
@@ -393,7 +441,7 @@ func file_settings_v1_settings_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_settings_v1_settings_proto_rawDesc), len(file_settings_v1_settings_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

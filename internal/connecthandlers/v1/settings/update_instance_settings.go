@@ -18,18 +18,19 @@ func (s *Service) UpdateInstanceSettings(ctx context.Context, req *settingspb.Up
 	var action actions.IAction
 	switch ns := req.GetNamespace().(type) {
 	case *settingspb.UpdateInstanceSettingsRequest_Sync:
-		if ns.Sync == nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, "sync settings are required")
+		if ns.Sync == nil || ns.Sync.GetPlaid() == nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "sync settings with plaid configuration are required")
 		}
 		if logData != nil {
 			logData.AddData("namespace", "sync")
 		}
+		plaid := ns.Sync.GetPlaid()
 		action = &actions.UpdateSyncSettings{
 			Settings: settingsstore.SyncSettings{
 				Plaid: settingsstore.ProviderSyncSettings{
-					Enabled:         ns.Sync.GetEnabled(),
-					IntervalMinutes: int(ns.Sync.GetIntervalMinutes()),
-					TimeoutMinutes:  int(ns.Sync.GetTimeoutMinutes()),
+					Enabled:         plaid.GetEnabled(),
+					IntervalMinutes: int(plaid.GetIntervalMinutes()),
+					TimeoutMinutes:  int(plaid.GetTimeoutMinutes()),
 				},
 			},
 			Notifier: s.SettingsNotifier,

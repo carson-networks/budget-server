@@ -114,7 +114,11 @@ func TestConnectServer_AuthRouting(t *testing.T) {
 		{
 			name: "SettingsService does not require auth",
 			call: func() error {
-				_, err := settingsClient.UpdateInstanceSettings(ctx, &settingspb.UpdateInstanceSettingsRequest{})
+				_, err := settingsClient.UpdateInstanceSettings(ctx, &settingspb.UpdateInstanceSettingsRequest{
+					Namespace: &settingspb.UpdateInstanceSettingsRequest_Sync{
+						Sync: &settingspb.SyncSettings{},
+					},
+				})
 				return err
 			},
 			wantCode: connect.CodeInvalidArgument,
