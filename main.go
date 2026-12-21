@@ -54,8 +54,9 @@ func main() {
 	syncChanges, unsubscribeSync := settingsNotifier.SubscribeSync()
 	defer unsubscribeSync()
 
-	syncScheduler := budgetsync.NewScheduler(
+	plaidScheduler := budgetsync.NewPlaidScheduler(
 		orchestrator,
+		dbStorage.Read().Sync,
 		func(ctx context.Context) (settingsstore.SyncSettings, error) {
 			return dbStorage.Read().InstanceSettings.GetSync(ctx)
 		},
@@ -65,7 +66,7 @@ func main() {
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		syncScheduler.Run(ctx)
+		plaidScheduler.Run(ctx)
 	})
 
 	connectSrv := api.ConnectServer{

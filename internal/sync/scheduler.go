@@ -10,6 +10,7 @@ import (
 
 	"github.com/carson-networks/budget-server/internal/scheduler"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
+	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 )
 
 type Syncer interface {
@@ -18,8 +19,9 @@ type Syncer interface {
 
 var _ Syncer = (*Orchestrator)(nil)
 
-func NewScheduler(
+func NewPlaidScheduler(
 	syncer Syncer,
+	syncReader syncstore.ISyncReader,
 	loadSettings func(ctx context.Context) (settingsstore.SyncSettings, error),
 	changes <-chan struct{},
 	logger *logrus.Logger,
@@ -27,13 +29,27 @@ func NewScheduler(
 	if syncer == nil {
 		panic("sync: syncer must not be nil")
 	}
+	if syncReader == nil {
+		panic("sync: syncReader must not be nil")
+	}
 	if loadSettings == nil {
 		panic("sync: loadSettings must not be nil")
 	}
 	return scheduler.New(scheduler.Config{
-		Name: "sync",
+		Name: "sync:plaid",
 		Run: func(ctx context.Context) error {
-			err := syncer.Sync(ctx, nil)
+			syncs, err := syncReader.ListByType(ctx, syncstore.SyncType_Plaid)
+			if err != nil {
+				return fmt.Errorf("listing plaid sync records: %w", err)
+			}
+			if len(syncs) == 0 {
+				return nil
+			}
+			ids := make([]uuid.UUID, len(syncs))
+			for i, s := range syncs {
+				ids[i] = s.AccountID
+			}
+			err = syncer.Sync(ctx, ids)
 			if errors.Is(err, ErrSyncInProgress) {
 				// Wrap both sentinels so scheduler logs skip status while preserving ErrSyncInProgress.
 				return fmt.Errorf("%w: %w", scheduler.ErrSkipped, err)

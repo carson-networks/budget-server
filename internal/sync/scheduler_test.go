@@ -16,6 +16,7 @@ import (
 
 	"github.com/carson-networks/budget-server/internal/scheduler"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
+	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 )
 
 func startScheduler(t *testing.T, s *scheduler.Scheduler) func() {
@@ -31,11 +32,17 @@ func startScheduler(t *testing.T, s *scheduler.Scheduler) func() {
 	}
 }
 
-func TestNewScheduler_RunsSyncWithNilAccountIDsAndSettingsSchedule(t *testing.T) {
+func TestNewPlaidScheduler_RunsSyncWithPlaidAccountIDsAndSettingsSchedule(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
+		plaidAccID := uuid.Must(uuid.NewV4())
+		syncReader := syncstore.NewMockISyncReader(t)
+		syncReader.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return([]*syncstore.Sync{
+			{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+		}, nil).Once()
+
 		syncer := NewMockIOrchestrator(t)
-		syncer.EXPECT().Sync(mock.Anything, ([]uuid.UUID)(nil)).
+		syncer.EXPECT().Sync(mock.Anything, []uuid.UUID{plaidAccID}).
 			Run(func(ctx context.Context, _ []uuid.UUID) {
 				deadline, ok := ctx.Deadline()
 				require.True(t, ok)
@@ -44,8 +51,9 @@ func TestNewScheduler_RunsSyncWithNilAccountIDsAndSettingsSchedule(t *testing.T)
 			Return(nil).
 			Once()
 
-		sched := NewScheduler(
+		sched := NewPlaidScheduler(
 			syncer,
+			syncReader,
 			func(_ context.Context) (settingsstore.SyncSettings, error) {
 				return settingsstore.SyncSettings{
 					Plaid: settingsstore.ProviderSyncSettings{
@@ -75,15 +83,56 @@ func TestNewScheduler_RunsSyncWithNilAccountIDsAndSettingsSchedule(t *testing.T)
 	})
 }
 
-func TestNewScheduler_ErrSyncInProgressContinuesNextTick(t *testing.T) {
+func TestNewPlaidScheduler_NoPlaidAccountsIsNoOp(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		syncer := NewMockIOrchestrator(t)
-		syncer.EXPECT().Sync(mock.Anything, ([]uuid.UUID)(nil)).Return(ErrSyncInProgress).Once()
-		syncer.EXPECT().Sync(mock.Anything, ([]uuid.UUID)(nil)).Return(nil).Once()
+		syncReader := syncstore.NewMockISyncReader(t)
+		syncReader.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return(nil, nil).Once()
 
-		sched := NewScheduler(
+		syncer := NewMockIOrchestrator(t)
+
+		sched := NewPlaidScheduler(
 			syncer,
+			syncReader,
+			func(_ context.Context) (settingsstore.SyncSettings, error) {
+				return settingsstore.SyncSettings{
+					Plaid: settingsstore.ProviderSyncSettings{
+						Enabled:         true,
+						IntervalMinutes: 15,
+						TimeoutMinutes:  5,
+					},
+				}, nil
+			},
+			nil,
+			nil,
+		)
+
+		stop := startScheduler(t, sched)
+		defer stop()
+
+		synctest.Wait()
+		time.Sleep(15 * time.Minute)
+		synctest.Wait()
+		syncer.AssertNotCalled(t, "Sync", mock.Anything, mock.Anything)
+	})
+}
+
+func TestNewPlaidScheduler_ErrSyncInProgressContinuesNextTick(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		plaidAccID := uuid.Must(uuid.NewV4())
+		syncReader := syncstore.NewMockISyncReader(t)
+		syncReader.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return([]*syncstore.Sync{
+			{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+		}, nil).Twice()
+
+		syncer := NewMockIOrchestrator(t)
+		syncer.EXPECT().Sync(mock.Anything, []uuid.UUID{plaidAccID}).Return(ErrSyncInProgress).Once()
+		syncer.EXPECT().Sync(mock.Anything, []uuid.UUID{plaidAccID}).Return(nil).Once()
+
+		sched := NewPlaidScheduler(
+			syncer,
+			syncReader,
 			func(_ context.Context) (settingsstore.SyncSettings, error) {
 				return settingsstore.SyncSettings{
 					Plaid: settingsstore.ProviderSyncSettings{
@@ -111,19 +160,26 @@ func TestNewScheduler_ErrSyncInProgressContinuesNextTick(t *testing.T) {
 	})
 }
 
-func TestNewScheduler_PropagatesLoadSettingsError(t *testing.T) {
+func TestNewPlaidScheduler_PropagatesLoadSettingsError(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
+		plaidAccID := uuid.Must(uuid.NewV4())
+		syncReader := syncstore.NewMockISyncReader(t)
+		syncReader.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return([]*syncstore.Sync{
+			{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+		}, nil).Once()
+
 		syncer := NewMockIOrchestrator(t)
-		syncer.EXPECT().Sync(mock.Anything, ([]uuid.UUID)(nil)).Return(nil).Once()
+		syncer.EXPECT().Sync(mock.Anything, []uuid.UUID{plaidAccID}).Return(nil).Once()
 
 		loadErr := errors.New("settings store unavailable")
 		var fail atomic.Bool
 		fail.Store(true)
 		var loadCalls atomic.Int32
 
-		sched := NewScheduler(
+		sched := NewPlaidScheduler(
 			syncer,
+			syncReader,
 			func(_ context.Context) (settingsstore.SyncSettings, error) {
 				loadCalls.Add(1)
 				if fail.Load() {
