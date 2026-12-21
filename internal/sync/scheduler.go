@@ -1,4 +1,4 @@
-package scheduler
+package sync
 
 import (
 	"context"
@@ -10,16 +10,15 @@ import (
 	"github.com/carson-networks/budget-server/internal/scheduler"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
-	budgetsync "github.com/carson-networks/budget-server/internal/sync"
 )
 
 type Syncer interface {
 	SyncProvider(ctx context.Context, syncType syncstore.SyncType) error
 }
 
-var _ Syncer = (*budgetsync.Orchestrator)(nil)
+var _ Syncer = (*Orchestrator)(nil)
 
-func New(
+func NewScheduler(
 	name string,
 	syncType syncstore.SyncType,
 	syncer Syncer,
@@ -28,16 +27,16 @@ func New(
 	logger *logrus.Logger,
 ) *scheduler.Scheduler {
 	if syncer == nil {
-		panic("sync/scheduler: syncer must not be nil")
+		panic("sync: syncer must not be nil")
 	}
 	if loadSettings == nil {
-		panic("sync/scheduler: loadSettings must not be nil")
+		panic("sync: loadSettings must not be nil")
 	}
 	return scheduler.New(scheduler.Config{
 		Name: name,
 		Run: func(ctx context.Context) error {
 			err := syncer.SyncProvider(ctx, syncType)
-			if errors.Is(err, budgetsync.ErrSyncInProgress) {
+			if errors.Is(err, ErrSyncInProgress) {
 				// Wrap both sentinels so scheduler logs skip status while preserving ErrSyncInProgress.
 				return fmt.Errorf("%w: %w", scheduler.ErrSkipped, err)
 			}

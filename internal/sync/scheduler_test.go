@@ -1,4 +1,4 @@
-package scheduler_test
+package sync
 
 import (
 	"context"
@@ -16,8 +16,6 @@ import (
 	"github.com/carson-networks/budget-server/internal/scheduler"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
-	budgetsync "github.com/carson-networks/budget-server/internal/sync"
-	syncscheduler "github.com/carson-networks/budget-server/internal/sync/scheduler"
 )
 
 func startScheduler(t *testing.T, s *scheduler.Scheduler) func() {
@@ -33,10 +31,10 @@ func startScheduler(t *testing.T, s *scheduler.Scheduler) func() {
 	}
 }
 
-func TestNew_RunsSyncProviderWithSettingsSchedule(t *testing.T) {
+func TestNewScheduler_RunsSyncProviderWithSettingsSchedule(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		syncer := budgetsync.NewMockIOrchestrator(t)
+		syncer := NewMockIOrchestrator(t)
 		syncer.EXPECT().SyncProvider(mock.Anything, syncstore.SyncType_Plaid).
 			Run(func(ctx context.Context, _ syncstore.SyncType) {
 				deadline, ok := ctx.Deadline()
@@ -46,7 +44,7 @@ func TestNew_RunsSyncProviderWithSettingsSchedule(t *testing.T) {
 			Return(nil).
 			Once()
 
-		sched := syncscheduler.New(
+		sched := NewScheduler(
 			"sync:plaid",
 			syncstore.SyncType_Plaid,
 			syncer,
@@ -77,14 +75,14 @@ func TestNew_RunsSyncProviderWithSettingsSchedule(t *testing.T) {
 	})
 }
 
-func TestNew_ErrSyncInProgressContinuesNextTick(t *testing.T) {
+func TestNewScheduler_ErrSyncInProgressContinuesNextTick(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		syncer := budgetsync.NewMockIOrchestrator(t)
-		syncer.EXPECT().SyncProvider(mock.Anything, syncstore.SyncType_Plaid).Return(budgetsync.ErrSyncInProgress).Once()
+		syncer := NewMockIOrchestrator(t)
+		syncer.EXPECT().SyncProvider(mock.Anything, syncstore.SyncType_Plaid).Return(ErrSyncInProgress).Once()
 		syncer.EXPECT().SyncProvider(mock.Anything, syncstore.SyncType_Plaid).Return(nil).Once()
 
-		sched := syncscheduler.New(
+		sched := NewScheduler(
 			"sync:plaid",
 			syncstore.SyncType_Plaid,
 			syncer,
@@ -113,10 +111,10 @@ func TestNew_ErrSyncInProgressContinuesNextTick(t *testing.T) {
 	})
 }
 
-func TestNew_PropagatesLoadSettingsError(t *testing.T) {
+func TestNewScheduler_PropagatesLoadSettingsError(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		syncer := budgetsync.NewMockIOrchestrator(t)
+		syncer := NewMockIOrchestrator(t)
 		syncer.EXPECT().SyncProvider(mock.Anything, syncstore.SyncType_Plaid).Return(nil).Once()
 
 		loadErr := errors.New("settings store unavailable")
@@ -124,7 +122,7 @@ func TestNew_PropagatesLoadSettingsError(t *testing.T) {
 		fail.Store(true)
 		var loadCalls atomic.Int32
 
-		sched := syncscheduler.New(
+		sched := NewScheduler(
 			"sync:plaid",
 			syncstore.SyncType_Plaid,
 			syncer,

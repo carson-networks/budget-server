@@ -20,7 +20,6 @@ import (
 	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
 	"github.com/carson-networks/budget-server/internal/sync/providers"
-	syncscheduler "github.com/carson-networks/budget-server/internal/sync/scheduler"
 )
 
 func main() {
@@ -56,7 +55,7 @@ func main() {
 	syncChanges, unsubscribeSync := settingsNotifier.SubscribeSync()
 	defer unsubscribeSync()
 
-	plaidScheduler := syncscheduler.New(
+	plaidScheduler := budgetsync.NewScheduler(
 		"sync:plaid",
 		syncstore.SyncType_Plaid,
 		orchestrator,
