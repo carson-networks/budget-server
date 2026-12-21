@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"sync"
+	"sync/atomic"
 
 	"github.com/carson-networks/budget-server/internal/operator/actions"
 	"github.com/carson-networks/budget-server/internal/storage"
@@ -27,53 +27,22 @@ type IStorage interface {
 type Orchestrator struct {
 	registry *Registry
 	storage  IStorage
-	mu       sync.Mutex
-	inFlight map[syncstore.SyncType]struct{}
+	running  atomic.Bool
 }
 
 func NewOrchestrator(registry *Registry, storage IStorage) *Orchestrator {
 	return &Orchestrator{
 		registry: registry,
 		storage:  storage,
-		inFlight: make(map[syncstore.SyncType]struct{}),
 	}
-}
-
-func (o *Orchestrator) tryLockProviders(types []syncstore.SyncType) (func(), bool) {
-	if len(types) == 0 {
-		return func() {}, true
-	}
-
-	o.mu.Lock()
-	defer o.mu.Unlock()
-
-	for _, t := range types {
-		if _, busy := o.inFlight[t]; busy {
-			return nil, false
-		}
-	}
-
-	locked := make([]syncstore.SyncType, 0, len(types))
-	for _, t := range types {
-		if _, already := o.inFlight[t]; !already {
-			o.inFlight[t] = struct{}{}
-			locked = append(locked, t)
-		}
-	}
-
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			o.mu.Lock()
-			for _, t := range locked {
-				delete(o.inFlight, t)
-			}
-			o.mu.Unlock()
-		})
-	}, true
 }
 
 func (o *Orchestrator) Sync(ctx context.Context, accountIDs []uuid.UUID) error {
+	if !o.running.CompareAndSwap(false, true) {
+		return ErrSyncInProgress
+	}
+	defer o.running.Store(false)
+
 	reader := o.storage.Read()
 
 	var syncs []*syncstore.Sync
@@ -95,33 +64,27 @@ func (o *Orchestrator) Sync(ctx context.Context, accountIDs []uuid.UUID) error {
 		byType[s.SyncType] = append(byType[s.SyncType], s.AccountID)
 	}
 
-	types := make([]syncstore.SyncType, 0, len(byType))
-	for syncType := range byType {
-		types = append(types, syncType)
-	}
-	sort.Slice(types, func(i, j int) bool {
-		return types[i] < types[j]
-	})
-
-	unlock, ok := o.tryLockProviders(types)
-	if !ok {
-		return ErrSyncInProgress
-	}
-	defer unlock()
-
 	var errs []error
-	for _, syncType := range types {
+	for syncType, ids := range byType {
 		provider, ok := o.registry.Get(syncType)
 		if !ok {
 			return fmt.Errorf("no provider registered for sync type %d", syncType)
 		}
-		if provider == nil {
-			continue
-		}
 
-		syncResult, providerErr := provider.Sync(ctx, reader, byType[syncType])
-		if err := o.commitResult(ctx, syncType, syncResult); err != nil {
-			return err
+		syncResult, providerErr := provider.Sync(ctx, reader, ids)
+		if syncResult != nil && (len(syncResult.ByAccount) > 0 || len(syncResult.OnSuccess) > 0) {
+			accountIDs := sortedAccountIDs(syncResult.ByAccount)
+			for _, accountID := range accountIDs {
+				if err := o.executeActions(ctx, syncResult.ByAccount[accountID]); err != nil {
+					return fmt.Errorf("applying sync for account %s: %w", accountID, err)
+				}
+			}
+
+			if len(syncResult.OnSuccess) > 0 {
+				if err := o.executeActions(ctx, syncResult.OnSuccess); err != nil {
+					return fmt.Errorf("post-sync actions (type %d): %w", syncType, err)
+				}
+			}
 		}
 		if providerErr != nil {
 			errs = append(errs, fmt.Errorf("provider sync (type %d): %w", syncType, providerErr))
@@ -129,23 +92,6 @@ func (o *Orchestrator) Sync(ctx context.Context, accountIDs []uuid.UUID) error {
 	}
 
 	return errors.Join(errs...)
-}
-
-func (o *Orchestrator) commitResult(ctx context.Context, syncType syncstore.SyncType, syncResult *SyncResult) error {
-	if syncResult == nil || (len(syncResult.ByAccount) == 0 && len(syncResult.OnSuccess) == 0) {
-		return nil
-	}
-	for _, accountID := range sortedAccountIDs(syncResult.ByAccount) {
-		if err := o.executeActions(ctx, syncResult.ByAccount[accountID]); err != nil {
-			return fmt.Errorf("applying sync for account %s: %w", accountID, err)
-		}
-	}
-	if len(syncResult.OnSuccess) > 0 {
-		if err := o.executeActions(ctx, syncResult.OnSuccess); err != nil {
-			return fmt.Errorf("post-sync actions (type %d): %w", syncType, err)
-		}
-	}
-	return nil
 }
 
 func (o *Orchestrator) executeActions(ctx context.Context, actions []actions.IAction) error {

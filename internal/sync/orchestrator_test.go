@@ -85,7 +85,6 @@ func (s *fakeSyncStorage) Write(_ context.Context) (*storage.Writer, error) {
 }
 
 func TestOrchestrator_SyncAll_PlaidAndFinanceKitSucceeds(t *testing.T) {
-	t.Parallel()
 	plaidAccID := uuid.Must(uuid.NewV4())
 	fkAccID := uuid.Must(uuid.NewV4())
 
@@ -103,14 +102,13 @@ func TestOrchestrator_SyncAll_PlaidAndFinanceKitSucceeds(t *testing.T) {
 	registry.Register(providers.NewFinanceKitProvider())
 
 	orchestrator := budgetsync.NewOrchestrator(registry, store)
-	err := orchestrator.Sync(t.Context(), nil)
+	err := orchestrator.Sync(context.Background(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, []uuid.UUID{plaidAccID}, plaidStub.calls())
 	assert.Equal(t, int32(0), store.writeCalls.Load())
 }
 
 func TestOrchestrator_Sync_FinanceKitOnlyIsNoOp(t *testing.T) {
-	t.Parallel()
 	fkAccID := uuid.Must(uuid.NewV4())
 
 	mockSync := syncstore.NewMockISyncReader(t)
@@ -126,20 +124,19 @@ func TestOrchestrator_Sync_FinanceKitOnlyIsNoOp(t *testing.T) {
 	registry.Register(providers.NewFinanceKitProvider())
 
 	orchestrator := budgetsync.NewOrchestrator(registry, store)
-	err := orchestrator.Sync(t.Context(), []uuid.UUID{fkAccID})
+	err := orchestrator.Sync(context.Background(), []uuid.UUID{fkAccID})
 	require.NoError(t, err)
 	assert.Empty(t, plaidStub.calls())
 	assert.Equal(t, int32(0), store.writeCalls.Load())
 }
 
 func TestOrchestrator_Sync_ConcurrentReturnsErrSyncInProgress(t *testing.T) {
-	t.Parallel()
 	plaidAccID := uuid.Must(uuid.NewV4())
 
 	mockSync := syncstore.NewMockISyncReader(t)
 	mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
 		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
-	}, nil).Times(3)
+	}, nil).Times(2)
 
 	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
 
@@ -163,29 +160,27 @@ func TestOrchestrator_Sync_ConcurrentReturnsErrSyncInProgress(t *testing.T) {
 	orchestrator := budgetsync.NewOrchestrator(registry, store)
 
 	firstErrCh := make(chan error, 1)
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		firstErrCh <- orchestrator.Sync(t.Context(), nil)
-	})
+	go func() {
+		firstErrCh <- orchestrator.Sync(context.Background(), nil)
+	}()
 
 	<-started
 
-	err := orchestrator.Sync(t.Context(), nil)
+	err := orchestrator.Sync(context.Background(), nil)
 	require.ErrorIs(t, err, budgetsync.ErrSyncInProgress)
+	assert.Equal(t, int32(1), store.readCalls.Load())
 	assert.Len(t, plaidStub.calls(), 1)
 
 	close(release)
-	wg.Wait()
 	require.NoError(t, <-firstErrCh)
 
-	err = orchestrator.Sync(t.Context(), nil)
+	err = orchestrator.Sync(context.Background(), nil)
 	require.NoError(t, err)
-	assert.Equal(t, int32(3), store.readCalls.Load())
+	assert.Equal(t, int32(2), store.readCalls.Load())
 	assert.Len(t, plaidStub.calls(), 2)
 }
 
 func TestOrchestrator_Sync_AppliesPartialResultBeforeReturningProviderError(t *testing.T) {
-	t.Parallel()
 	goodAccID := uuid.Must(uuid.NewV4())
 
 	mockSync := syncstore.NewMockISyncReader(t)
@@ -218,73 +213,8 @@ func TestOrchestrator_Sync_AppliesPartialResultBeforeReturningProviderError(t *t
 	registry.Register(plaidStub)
 
 	orchestrator := budgetsync.NewOrchestrator(registry, store)
-	err := orchestrator.Sync(t.Context(), nil)
+	err := orchestrator.Sync(context.Background(), nil)
 	require.ErrorIs(t, err, providerErr)
 	assert.Equal(t, int32(2), tx.commits.Load())
 	assert.Equal(t, int32(0), tx.rollbacks.Load())
 }
-
-func TestOrchestrator_Sync_ConcurrentDifferentProvidersSucceed(t *testing.T) {
-	t.Parallel()
-	plaidAccID := uuid.Must(uuid.NewV4())
-	otherType := syncstore.SyncType(99)
-	otherAccID := uuid.Must(uuid.NewV4())
-
-	mockSync := syncstore.NewMockISyncReader(t)
-	mockSync.EXPECT().ListByAccountIDs(mock.Anything, []uuid.UUID{plaidAccID}).Return([]*syncstore.Sync{
-		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
-	}, nil).Once()
-	mockSync.EXPECT().ListByAccountIDs(mock.Anything, []uuid.UUID{otherAccID}).Return([]*syncstore.Sync{
-		{AccountID: otherAccID, SyncType: otherType},
-	}, nil).Once()
-
-	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
-
-	plaidEntered := make(chan struct{})
-	otherEntered := make(chan struct{})
-	release := make(chan struct{})
-
-	plaidStub := &stubSyncProvider{
-		syncType: syncstore.SyncType_Plaid,
-		syncFn: func(_ context.Context, _ *storage.Reader, _ []uuid.UUID) (*budgetsync.SyncResult, error) {
-			close(plaidEntered)
-			<-release
-			return &budgetsync.SyncResult{}, nil
-		},
-	}
-	otherStub := &stubSyncProvider{
-		syncType: otherType,
-		syncFn: func(_ context.Context, _ *storage.Reader, _ []uuid.UUID) (*budgetsync.SyncResult, error) {
-			close(otherEntered)
-			<-release
-			return &budgetsync.SyncResult{}, nil
-		},
-	}
-
-	registry := budgetsync.NewRegistry()
-	registry.Register(plaidStub)
-	registry.Register(otherStub)
-
-	orchestrator := budgetsync.NewOrchestrator(registry, store)
-
-	plaidErrCh := make(chan error, 1)
-	otherErrCh := make(chan error, 1)
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		plaidErrCh <- orchestrator.Sync(t.Context(), []uuid.UUID{plaidAccID})
-	})
-	wg.Go(func() {
-		otherErrCh <- orchestrator.Sync(t.Context(), []uuid.UUID{otherAccID})
-	})
-
-	<-plaidEntered
-	<-otherEntered
-	close(release)
-	wg.Wait()
-
-	require.NoError(t, <-plaidErrCh)
-	require.NoError(t, <-otherErrCh)
-	assert.Equal(t, []uuid.UUID{plaidAccID}, plaidStub.calls())
-	assert.Equal(t, []uuid.UUID{otherAccID}, otherStub.calls())
-}
-
