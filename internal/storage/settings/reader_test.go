@@ -8,48 +8,87 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDefaultSyncSettings(t *testing.T) {
-	cfg := DefaultSyncSettings()
-	assert.Equal(t, SyncSettings{
-		Enabled:         false,
+func TestProviderSyncSettingsDurations(t *testing.T) {
+	cfg := ProviderSyncSettings{
 		IntervalMinutes: 360,
 		TimeoutMinutes:  5,
-	}, cfg)
+	}
 	assert.Equal(t, 360*time.Minute, cfg.Interval())
 	assert.Equal(t, 5*time.Minute, cfg.Timeout())
+
+	var zero ProviderSyncSettings
+	assert.Equal(t, time.Duration(0), zero.Interval())
+	assert.Equal(t, time.Duration(0), zero.Timeout())
 }
 
-func TestDecodeOver_FullJSONOverridesDefaults(t *testing.T) {
-	got, err := decodeOver(instanceNamespaceSync, []byte(`{"enabled":true,"interval_minutes":60,"timeout_minutes":10}`), DefaultSyncSettings())
+func TestDecode_FullJSON(t *testing.T) {
+	got, err := decode[SyncSettings](instanceNamespaceSync, []byte(`{"plaid":{"enabled":true,"interval_minutes":60,"timeout_minutes":10}}`))
 	require.NoError(t, err)
 	assert.Equal(t, SyncSettings{
-		Enabled:         true,
-		IntervalMinutes: 60,
-		TimeoutMinutes:  10,
+		Plaid: ProviderSyncSettings{
+			Enabled:         true,
+			IntervalMinutes: 60,
+			TimeoutMinutes:  10,
+		},
 	}, got)
 }
 
-func TestDecodeOver_MissingFieldKeepsDefault(t *testing.T) {
-	got, err := decodeOver(instanceNamespaceSync, []byte(`{"enabled":true}`), DefaultSyncSettings())
+func TestDecode_MissingAndPartialPlaidStayZero(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want SyncSettings
+	}{
+		{
+			name: "empty object stays empty",
+			raw:  `{}`,
+			want: SyncSettings{},
+		},
+		{
+			name: "null plaid stays empty",
+			raw:  `{"plaid":null}`,
+			want: SyncSettings{},
+		},
+		{
+			name: "partial plaid leaves omitted fields zero",
+			raw:  `{"plaid":{"enabled":true}}`,
+			want: SyncSettings{
+				Plaid: ProviderSyncSettings{
+					Enabled: true,
+				},
+			},
+		},
+		{
+			name: "partial plaid overrides interval and leaves other fields zero",
+			raw:  `{"plaid":{"interval_minutes":120}}`,
+			want: SyncSettings{
+				Plaid: ProviderSyncSettings{
+					IntervalMinutes: 120,
+				},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := decode[SyncSettings](instanceNamespaceSync, []byte(tt.raw))
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestDecode_UnknownAndLegacyTopLevelFieldsIgnored(t *testing.T) {
+	got, err := decode[SyncSettings](instanceNamespaceSync, []byte(`{"enabled":true,"interval_minutes":120,"timeout_minutes":15,"unknown_field":"ignored","plaid":{"enabled":true,"unknown_nested":123}}`))
 	require.NoError(t, err)
 	assert.Equal(t, SyncSettings{
-		Enabled:         true,
-		IntervalMinutes: 360,
-		TimeoutMinutes:  5,
+		Plaid: ProviderSyncSettings{
+			Enabled: true,
+		},
 	}, got)
 }
 
-func TestDecodeOver_UnknownFieldsIgnored(t *testing.T) {
-	got, err := decodeOver(instanceNamespaceSync, []byte(`{"enabled":true,"interval_minutes":120,"unknown_field":"ignored"}`), DefaultSyncSettings())
-	require.NoError(t, err)
-	assert.Equal(t, SyncSettings{
-		Enabled:         true,
-		IntervalMinutes: 120,
-		TimeoutMinutes:  5,
-	}, got)
-}
-
-func TestDecodeOver_MalformedJSONReturnsError(t *testing.T) {
-	_, err := decodeOver(instanceNamespaceSync, []byte(`{not-json`), DefaultSyncSettings())
+func TestDecode_MalformedJSONReturnsError(t *testing.T) {
+	_, err := decode[SyncSettings](instanceNamespaceSync, []byte(`{not-json`))
 	require.Error(t, err)
 }

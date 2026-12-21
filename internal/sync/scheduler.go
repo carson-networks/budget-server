@@ -46,9 +46,9 @@ func NewScheduler(
 				return scheduler.Schedule{}, err
 			}
 			return scheduler.Schedule{
-				Enabled:  cfg.Enabled,
-				Interval: cfg.Interval(),
-				Timeout:  cfg.Timeout(),
+				Enabled:  cfg.Plaid.Enabled,
+				Interval: cfg.Plaid.Interval(),
+				Timeout:  cfg.Plaid.Timeout(),
 			}, nil
 		},
 		Changes: changes,

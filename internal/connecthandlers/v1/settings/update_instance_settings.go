@@ -9,6 +9,7 @@ import (
 	settingspb "github.com/carson-networks/budget-server/internal/connecthandlers/gen/settings/v1"
 	"github.com/carson-networks/budget-server/internal/logging"
 	"github.com/carson-networks/budget-server/internal/operator/actions"
+	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
 )
 
 func (s *Service) UpdateInstanceSettings(ctx context.Context, req *settingspb.UpdateInstanceSettingsRequest) (*settingspb.UpdateInstanceSettingsResponse, error) {
@@ -24,10 +25,14 @@ func (s *Service) UpdateInstanceSettings(ctx context.Context, req *settingspb.Up
 			logData.AddData("namespace", "sync")
 		}
 		action = &actions.UpdateSyncSettings{
-			Enabled:         ns.Sync.GetEnabled(),
-			IntervalMinutes: int(ns.Sync.GetIntervalMinutes()),
-			TimeoutMinutes:  int(ns.Sync.GetTimeoutMinutes()),
-			Notifier:        s.SettingsNotifier,
+			Settings: settingsstore.SyncSettings{
+				Plaid: settingsstore.ProviderSyncSettings{
+					Enabled:         ns.Sync.GetEnabled(),
+					IntervalMinutes: int(ns.Sync.GetIntervalMinutes()),
+					TimeoutMinutes:  int(ns.Sync.GetTimeoutMinutes()),
+				},
+			},
+			Notifier: s.SettingsNotifier,
 		}
 	default:
 		return nil, connect.NewError(connect.CodeInvalidArgument, "a settings namespace is required")

@@ -22,34 +22,36 @@ const (
 // UpdateSyncSettings validates and replaces instance sync settings, then notifies subscribers on commit.
 type UpdateSyncSettings struct {
 	IAction
-	Enabled         bool
-	IntervalMinutes int
-	TimeoutMinutes  int
-	Notifier        *settings.Notifier
+	Settings settingsstore.SyncSettings
+	Notifier *settings.Notifier
 }
 
-func (a *UpdateSyncSettings) validate() error {
-	if a.IntervalMinutes < minSyncIntervalMinutes {
+func validateProviderSyncSettings(cfg settingsstore.ProviderSyncSettings) error {
+	if cfg.Enabled {
+		if cfg.IntervalMinutes == 0 {
+			return fmt.Errorf("%w: interval_minutes is required when enabled", ErrInvalidSyncSettings)
+		}
+		if cfg.TimeoutMinutes == 0 {
+			return fmt.Errorf("%w: timeout_minutes is required when enabled", ErrInvalidSyncSettings)
+		}
+	}
+	if cfg.IntervalMinutes != 0 && cfg.IntervalMinutes < minSyncIntervalMinutes {
 		return fmt.Errorf("%w: interval_minutes must be at least %d", ErrInvalidSyncSettings, minSyncIntervalMinutes)
 	}
-	if a.TimeoutMinutes < minSyncTimeoutMinutes || a.TimeoutMinutes > maxSyncTimeoutMinutes {
+	if cfg.TimeoutMinutes != 0 && (cfg.TimeoutMinutes < minSyncTimeoutMinutes || cfg.TimeoutMinutes > maxSyncTimeoutMinutes) {
 		return fmt.Errorf("%w: timeout_minutes must be between %d and %d", ErrInvalidSyncSettings, minSyncTimeoutMinutes, maxSyncTimeoutMinutes)
 	}
-	if a.TimeoutMinutes >= a.IntervalMinutes {
+	if cfg.IntervalMinutes > 0 && cfg.TimeoutMinutes > 0 && cfg.TimeoutMinutes >= cfg.IntervalMinutes {
 		return fmt.Errorf("%w: timeout_minutes must be less than interval_minutes", ErrInvalidSyncSettings)
 	}
 	return nil
 }
 
 func (a *UpdateSyncSettings) Perform(ctx context.Context, writer *storage.Writer) error {
-	if err := a.validate(); err != nil {
-		return err
+	if err := validateProviderSyncSettings(a.Settings.Plaid); err != nil {
+		return fmt.Errorf("plaid: %w", err)
 	}
-	return writer.InstanceSettings.UpdateSync(ctx, settingsstore.SyncSettings{
-		Enabled:         a.Enabled,
-		IntervalMinutes: a.IntervalMinutes,
-		TimeoutMinutes:  a.TimeoutMinutes,
-	})
+	return writer.InstanceSettings.UpdateSync(ctx, a.Settings)
 }
 
 func (a *UpdateSyncSettings) AfterCommit() {
