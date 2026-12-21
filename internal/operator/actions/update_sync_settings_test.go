@@ -53,20 +53,21 @@ func TestUpdateSyncSettings_Validation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			wt := storage.NewWriterForTest()
-			mockSettings := wt.InstanceSettings.(*storage.MockIInstanceSettingsWriter)
-			if !tt.wantErr {
-				mockSettings.EXPECT().UpdateSync(mock.Anything, settingsstore.SyncSettings{
+			cfg := settingsstore.SyncSettings{
+				Plaid: settingsstore.ProviderSyncSettings{
 					Enabled:         tt.enabled,
 					IntervalMinutes: tt.interval,
 					TimeoutMinutes:  tt.timeout,
-				}).Return(nil).Once()
+				},
+			}
+			wt := storage.NewWriterForTest()
+			mockSettings := wt.InstanceSettings.(*storage.MockIInstanceSettingsWriter)
+			if !tt.wantErr {
+				mockSettings.EXPECT().UpdateSync(mock.Anything, cfg).Return(nil).Once()
 			}
 
 			action := &UpdateSyncSettings{
-				Enabled:         tt.enabled,
-				IntervalMinutes: tt.interval,
-				TimeoutMinutes:  tt.timeout,
+				Settings: cfg,
 			}
 			err := action.Perform(context.Background(), wt)
 			if tt.wantErr {
@@ -86,19 +87,20 @@ func TestUpdateSyncSettings_PerformAndAfterCommit(t *testing.T) {
 	ch, unsub := n.SubscribeSync()
 	defer unsub()
 
+	cfg := settingsstore.SyncSettings{
+		Plaid: settingsstore.ProviderSyncSettings{
+			Enabled:         true,
+			IntervalMinutes: 60,
+			TimeoutMinutes:  5,
+		},
+	}
 	wt := storage.NewWriterForTest()
 	mockSettings := wt.InstanceSettings.(*storage.MockIInstanceSettingsWriter)
-	mockSettings.EXPECT().UpdateSync(mock.Anything, settingsstore.SyncSettings{
-		Enabled:         true,
-		IntervalMinutes: 60,
-		TimeoutMinutes:  5,
-	}).Return(nil).Once()
+	mockSettings.EXPECT().UpdateSync(mock.Anything, cfg).Return(nil).Once()
 
 	action := &UpdateSyncSettings{
-		Enabled:         true,
-		IntervalMinutes: 60,
-		TimeoutMinutes:  5,
-		Notifier:        n,
+		Settings: cfg,
+		Notifier: n,
 	}
 	require.NoError(t, action.Perform(context.Background(), wt))
 	mockSettings.AssertExpectations(t)
@@ -116,10 +118,15 @@ func TestUpdateSyncSettings_PropagatesStoreError(t *testing.T) {
 	mockSettings.EXPECT().UpdateSync(mock.Anything, cfg).Return(updateErr).Once()
 
 	action := &UpdateSyncSettings{
-		Enabled:         cfg.Enabled,
-		IntervalMinutes: cfg.IntervalMinutes,
-		TimeoutMinutes:  cfg.TimeoutMinutes,
+		Settings: cfg,
 	}
 	assert.ErrorIs(t, action.Perform(context.Background(), wt), updateErr)
 	mockSettings.AssertExpectations(t)
+}
+
+func TestUpdateSyncSettings_NilNotifierSafe(t *testing.T) {
+	action := &UpdateSyncSettings{
+		Settings: settingsstore.DefaultSyncSettings(),
+	}
+	assert.NotPanics(t, action.AfterCommit)
 }
