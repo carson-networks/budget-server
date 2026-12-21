@@ -109,79 +109,203 @@ func TestOrchestrator_SyncAll_PlaidAndFinanceKitSucceeds(t *testing.T) {
 	assert.Equal(t, int32(0), store.writeCalls.Load())
 }
 
-func TestOrchestrator_Sync_FinanceKitOnlyIsNoOp(t *testing.T) {
+func TestOrchestrator_Sync_NoOpCases(t *testing.T) {
 	t.Parallel()
 	fkAccID := uuid.Must(uuid.NewV4())
+	unregisteredType := syncstore.SyncType(98)
 
-	mockSync := syncstore.NewMockISyncReader(t)
-	mockSync.EXPECT().ListByAccountIDs(mock.Anything, []uuid.UUID{fkAccID}).Return([]*syncstore.Sync{
-		{AccountID: fkAccID, SyncType: syncstore.SyncType_FinanceKit},
-	}, nil)
+	cases := []struct {
+		name  string
+		setup func(mockSync *syncstore.MockISyncReader)
+		run   func(ctx context.Context, o *budgetsync.Orchestrator) error
+	}{
+		{
+			name: "Sync FinanceKit only",
+			setup: func(mockSync *syncstore.MockISyncReader) {
+				mockSync.EXPECT().ListByAccountIDs(mock.Anything, []uuid.UUID{fkAccID}).Return([]*syncstore.Sync{
+					{AccountID: fkAccID, SyncType: syncstore.SyncType_FinanceKit},
+				}, nil).Once()
+			},
+			run: func(ctx context.Context, o *budgetsync.Orchestrator) error {
+				return o.Sync(ctx, []uuid.UUID{fkAccID})
+			},
+		},
+		{
+			name: "SyncProvider no accounts",
+			setup: func(mockSync *syncstore.MockISyncReader) {
+				mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return(nil, nil).Once()
+			},
+			run: func(ctx context.Context, o *budgetsync.Orchestrator) error {
+				return o.SyncProvider(ctx, syncstore.SyncType_Plaid)
+			},
+		},
+		{
+			name: "SyncProvider unregistered type",
+			setup: func(mockSync *syncstore.MockISyncReader) {
+				mockSync.EXPECT().ListByType(mock.Anything, unregisteredType).Return([]*syncstore.Sync{
+					{AccountID: uuid.Must(uuid.NewV4()), SyncType: unregisteredType},
+				}, nil).Once()
+			},
+			run: func(ctx context.Context, o *budgetsync.Orchestrator) error {
+				return o.SyncProvider(ctx, unregisteredType)
+			},
+		},
+	}
 
-	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mockSync := syncstore.NewMockISyncReader(t)
+			tc.setup(mockSync)
 
-	plaidStub := &stubSyncProvider{syncType: syncstore.SyncType_Plaid}
-	registry := budgetsync.NewRegistry()
-	registry.Register(plaidStub)
-	registry.Register(providers.NewFinanceKitProvider())
+			store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
+			plaidStub := &stubSyncProvider{syncType: syncstore.SyncType_Plaid}
+			registry := budgetsync.NewRegistry()
+			registry.Register(plaidStub)
+			registry.Register(providers.NewFinanceKitProvider())
 
-	orchestrator := budgetsync.NewOrchestrator(registry, store)
-	err := orchestrator.Sync(t.Context(), []uuid.UUID{fkAccID})
-	require.NoError(t, err)
-	assert.Empty(t, plaidStub.calls())
-	assert.Equal(t, int32(0), store.writeCalls.Load())
+			orchestrator := budgetsync.NewOrchestrator(registry, store)
+			require.NoError(t, tc.run(t.Context(), orchestrator))
+			assert.Empty(t, plaidStub.calls())
+			assert.Equal(t, int32(0), store.writeCalls.Load())
+		})
+	}
 }
 
 func TestOrchestrator_Sync_ConcurrentReturnsErrSyncInProgress(t *testing.T) {
 	t.Parallel()
 	plaidAccID := uuid.Must(uuid.NewV4())
+	fkAccID := uuid.Must(uuid.NewV4())
 
-	mockSync := syncstore.NewMockISyncReader(t)
-	mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
-		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
-	}, nil).Times(3)
+	syncAll := func(ctx context.Context, o *budgetsync.Orchestrator) error {
+		return o.Sync(ctx, nil)
+	}
+	syncPlaid := func(ctx context.Context, o *budgetsync.Orchestrator) error {
+		return o.SyncProvider(ctx, syncstore.SyncType_Plaid)
+	}
 
-	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
-
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var blockOnce sync.Once
-	plaidStub := &stubSyncProvider{
-		syncType: syncstore.SyncType_Plaid,
-		syncFn: func(_ context.Context, _ *storage.Reader, _ []uuid.UUID) (*budgetsync.SyncResult, error) {
-			blockOnce.Do(func() {
-				close(started)
-				<-release
-			})
-			return &budgetsync.SyncResult{}, nil
+	cases := []struct {
+		name            string
+		first           func(ctx context.Context, o *budgetsync.Orchestrator) error
+		second          func(ctx context.Context, o *budgetsync.Orchestrator) error
+		setup           func(mockSync *syncstore.MockISyncReader)
+		checkWhileHeld  func(t *testing.T, o *budgetsync.Orchestrator, store *fakeSyncStorage)
+		expectedReadsAt int32
+	}{
+		{
+			name:   "Sync blocks Sync",
+			first:  syncAll,
+			second: syncAll,
+			setup: func(mockSync *syncstore.MockISyncReader) {
+				mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
+					{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+				}, nil).Times(3)
+			},
+			expectedReadsAt: 3,
+		},
+		{
+			name:   "Sync blocks SyncProvider",
+			first:  syncAll,
+			second: syncPlaid,
+			setup: func(mockSync *syncstore.MockISyncReader) {
+				mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
+					{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+				}, nil).Once()
+				mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return([]*syncstore.Sync{
+					{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+				}, nil).Once()
+			},
+		},
+		{
+			name:   "SyncProvider blocks same SyncProvider",
+			first:  syncPlaid,
+			second: syncPlaid,
+			setup: func(mockSync *syncstore.MockISyncReader) {
+				mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return([]*syncstore.Sync{
+					{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+				}, nil).Times(2)
+			},
+			checkWhileHeld: func(t *testing.T, _ *budgetsync.Orchestrator, store *fakeSyncStorage) {
+				assert.Equal(t, int32(1), store.readCalls.Load())
+			},
+		},
+		{
+			name:   "SyncProvider blocks Sync and leaves FinanceKit untouched",
+			first:  syncPlaid,
+			second: syncAll,
+			setup: func(mockSync *syncstore.MockISyncReader) {
+				mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return([]*syncstore.Sync{
+					{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+				}, nil).Once()
+				mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_FinanceKit).Return([]*syncstore.Sync{
+					{AccountID: fkAccID, SyncType: syncstore.SyncType_FinanceKit},
+				}, nil).Once()
+				mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
+					{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
+					{AccountID: fkAccID, SyncType: syncstore.SyncType_FinanceKit},
+				}, nil).Times(2)
+			},
+			checkWhileHeld: func(t *testing.T, o *budgetsync.Orchestrator, store *fakeSyncStorage) {
+				require.NoError(t, o.SyncProvider(t.Context(), syncstore.SyncType_FinanceKit))
+				assert.Equal(t, int32(0), store.writeCalls.Load())
+			},
 		},
 	}
 
-	registry := budgetsync.NewRegistry()
-	registry.Register(plaidStub)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mockSync := syncstore.NewMockISyncReader(t)
+			tc.setup(mockSync)
 
-	orchestrator := budgetsync.NewOrchestrator(registry, store)
+			store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
 
-	firstErrCh := make(chan error, 1)
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		firstErrCh <- orchestrator.Sync(t.Context(), nil)
-	})
+			started := make(chan struct{})
+			release := make(chan struct{})
+			var blockOnce sync.Once
+			plaidStub := &stubSyncProvider{
+				syncType: syncstore.SyncType_Plaid,
+				syncFn: func(_ context.Context, _ *storage.Reader, _ []uuid.UUID) (*budgetsync.SyncResult, error) {
+					blockOnce.Do(func() {
+						close(started)
+						<-release
+					})
+					return &budgetsync.SyncResult{}, nil
+				},
+			}
 
-	<-started
+			registry := budgetsync.NewRegistry()
+			registry.Register(plaidStub)
+			registry.Register(providers.NewFinanceKitProvider())
 
-	err := orchestrator.Sync(t.Context(), nil)
-	require.ErrorIs(t, err, budgetsync.ErrSyncInProgress)
-	assert.Len(t, plaidStub.calls(), 1)
+			orchestrator := budgetsync.NewOrchestrator(registry, store)
 
-	close(release)
-	wg.Wait()
-	require.NoError(t, <-firstErrCh)
+			firstErrCh := make(chan error, 1)
+			var wg sync.WaitGroup
+			wg.Go(func() {
+				firstErrCh <- tc.first(t.Context(), orchestrator)
+			})
 
-	err = orchestrator.Sync(t.Context(), nil)
-	require.NoError(t, err)
-	assert.Equal(t, int32(3), store.readCalls.Load())
-	assert.Len(t, plaidStub.calls(), 2)
+			<-started
+
+			err := tc.second(t.Context(), orchestrator)
+			require.ErrorIs(t, err, budgetsync.ErrSyncInProgress)
+			assert.Len(t, plaidStub.calls(), 1)
+			if tc.checkWhileHeld != nil {
+				tc.checkWhileHeld(t, orchestrator, store)
+			}
+
+			close(release)
+			wg.Wait()
+			require.NoError(t, <-firstErrCh)
+
+			require.NoError(t, tc.second(t.Context(), orchestrator))
+			assert.Len(t, plaidStub.calls(), 2)
+			if tc.expectedReadsAt > 0 {
+				assert.Equal(t, tc.expectedReadsAt, store.readCalls.Load())
+			}
+		})
+	}
 }
 
 func TestOrchestrator_Sync_AppliesPartialResultBeforeReturningProviderError(t *testing.T) {
@@ -288,187 +412,3 @@ func TestOrchestrator_SyncProvider_ConcurrentDifferentProvidersSucceed(t *testin
 	assert.Equal(t, []uuid.UUID{otherAccID}, otherStub.calls())
 }
 
-func TestOrchestrator_SyncProvider_ConcurrentSameProviderReturnsErrSyncInProgress(t *testing.T) {
-	t.Parallel()
-	plaidAccID := uuid.Must(uuid.NewV4())
-
-	mockSync := syncstore.NewMockISyncReader(t)
-	mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return([]*syncstore.Sync{
-		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
-	}, nil).Times(2)
-
-	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
-
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var blockOnce sync.Once
-	plaidStub := &stubSyncProvider{
-		syncType: syncstore.SyncType_Plaid,
-		syncFn: func(_ context.Context, _ *storage.Reader, _ []uuid.UUID) (*budgetsync.SyncResult, error) {
-			blockOnce.Do(func() {
-				close(started)
-				<-release
-			})
-			return &budgetsync.SyncResult{}, nil
-		},
-	}
-
-	registry := budgetsync.NewRegistry()
-	registry.Register(plaidStub)
-
-	orchestrator := budgetsync.NewOrchestrator(registry, store)
-
-	firstErrCh := make(chan error, 1)
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		firstErrCh <- orchestrator.SyncProvider(t.Context(), syncstore.SyncType_Plaid)
-	})
-
-	<-started
-
-	err := orchestrator.SyncProvider(t.Context(), syncstore.SyncType_Plaid)
-	require.ErrorIs(t, err, budgetsync.ErrSyncInProgress)
-	assert.Equal(t, int32(1), store.readCalls.Load())
-	assert.Len(t, plaidStub.calls(), 1)
-
-	close(release)
-	wg.Wait()
-	require.NoError(t, <-firstErrCh)
-
-	err = orchestrator.SyncProvider(t.Context(), syncstore.SyncType_Plaid)
-	require.NoError(t, err)
-	assert.Len(t, plaidStub.calls(), 2)
-}
-
-func TestOrchestrator_SyncProvider_ConflictsWithSyncAndLeavesFinanceKitUntouched(t *testing.T) {
-	t.Parallel()
-	plaidAccID := uuid.Must(uuid.NewV4())
-	fkAccID := uuid.Must(uuid.NewV4())
-
-	mockSync := syncstore.NewMockISyncReader(t)
-	mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return([]*syncstore.Sync{
-		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
-	}, nil).Once()
-	mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_FinanceKit).Return([]*syncstore.Sync{
-		{AccountID: fkAccID, SyncType: syncstore.SyncType_FinanceKit},
-	}, nil).Once()
-	mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
-		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
-		{AccountID: fkAccID, SyncType: syncstore.SyncType_FinanceKit},
-	}, nil).Times(2)
-
-	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
-
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var blockOnce sync.Once
-	plaidStub := &stubSyncProvider{
-		syncType: syncstore.SyncType_Plaid,
-		syncFn: func(_ context.Context, _ *storage.Reader, _ []uuid.UUID) (*budgetsync.SyncResult, error) {
-			blockOnce.Do(func() {
-				close(started)
-				<-release
-			})
-			return &budgetsync.SyncResult{}, nil
-		},
-	}
-
-	registry := budgetsync.NewRegistry()
-	registry.Register(plaidStub)
-	registry.Register(providers.NewFinanceKitProvider())
-
-	orchestrator := budgetsync.NewOrchestrator(registry, store)
-
-	firstErrCh := make(chan error, 1)
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		firstErrCh <- orchestrator.SyncProvider(t.Context(), syncstore.SyncType_Plaid)
-	})
-
-	<-started
-
-	require.ErrorIs(t, orchestrator.Sync(t.Context(), nil), budgetsync.ErrSyncInProgress)
-	require.NoError(t, orchestrator.SyncProvider(t.Context(), syncstore.SyncType_FinanceKit))
-	assert.Equal(t, int32(0), store.writeCalls.Load())
-
-	close(release)
-	wg.Wait()
-	require.NoError(t, <-firstErrCh)
-
-	require.NoError(t, orchestrator.Sync(t.Context(), nil))
-	assert.Len(t, plaidStub.calls(), 2)
-}
-
-func TestOrchestrator_Sync_HoldsLockAgainstSyncProvider(t *testing.T) {
-	t.Parallel()
-	plaidAccID := uuid.Must(uuid.NewV4())
-
-	mockSync := syncstore.NewMockISyncReader(t)
-	mockSync.EXPECT().ListAll(mock.Anything).Return([]*syncstore.Sync{
-		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
-	}, nil).Once()
-	mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return([]*syncstore.Sync{
-		{AccountID: plaidAccID, SyncType: syncstore.SyncType_Plaid},
-	}, nil).Once()
-
-	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
-
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var blockOnce sync.Once
-	plaidStub := &stubSyncProvider{
-		syncType: syncstore.SyncType_Plaid,
-		syncFn: func(_ context.Context, _ *storage.Reader, _ []uuid.UUID) (*budgetsync.SyncResult, error) {
-			blockOnce.Do(func() {
-				close(started)
-				<-release
-			})
-			return &budgetsync.SyncResult{}, nil
-		},
-	}
-
-	registry := budgetsync.NewRegistry()
-	registry.Register(plaidStub)
-
-	orchestrator := budgetsync.NewOrchestrator(registry, store)
-
-	firstErrCh := make(chan error, 1)
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		firstErrCh <- orchestrator.Sync(t.Context(), nil)
-	})
-
-	<-started
-
-	require.ErrorIs(t, orchestrator.SyncProvider(t.Context(), syncstore.SyncType_Plaid), budgetsync.ErrSyncInProgress)
-
-	close(release)
-	wg.Wait()
-	require.NoError(t, <-firstErrCh)
-
-	require.NoError(t, orchestrator.SyncProvider(t.Context(), syncstore.SyncType_Plaid))
-	assert.Len(t, plaidStub.calls(), 2)
-}
-
-func TestOrchestrator_SyncProvider_NoAccountsAndUnregisteredAreNoOps(t *testing.T) {
-	t.Parallel()
-	unregisteredType := syncstore.SyncType(98)
-
-	mockSync := syncstore.NewMockISyncReader(t)
-	mockSync.EXPECT().ListByType(mock.Anything, syncstore.SyncType_Plaid).Return(nil, nil).Once()
-	mockSync.EXPECT().ListByType(mock.Anything, unregisteredType).Return([]*syncstore.Sync{
-		{AccountID: uuid.Must(uuid.NewV4()), SyncType: unregisteredType},
-	}, nil).Once()
-
-	store := &fakeSyncStorage{reader: &storage.Reader{Sync: mockSync}}
-
-	plaidStub := &stubSyncProvider{syncType: syncstore.SyncType_Plaid}
-	registry := budgetsync.NewRegistry()
-	registry.Register(plaidStub)
-
-	orchestrator := budgetsync.NewOrchestrator(registry, store)
-	require.NoError(t, orchestrator.SyncProvider(t.Context(), syncstore.SyncType_Plaid))
-	require.NoError(t, orchestrator.SyncProvider(t.Context(), unregisteredType))
-	assert.Empty(t, plaidStub.calls())
-	assert.Equal(t, int32(0), store.writeCalls.Load())
-}

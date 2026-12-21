@@ -17,8 +17,10 @@ import (
 	"github.com/carson-networks/budget-server/internal/settings"
 	"github.com/carson-networks/budget-server/internal/storage"
 	settingsstore "github.com/carson-networks/budget-server/internal/storage/settings"
+	syncstore "github.com/carson-networks/budget-server/internal/storage/sync"
 	budgetsync "github.com/carson-networks/budget-server/internal/sync"
 	"github.com/carson-networks/budget-server/internal/sync/providers"
+	syncscheduler "github.com/carson-networks/budget-server/internal/sync/scheduler"
 )
 
 func main() {
@@ -54,10 +56,16 @@ func main() {
 	syncChanges, unsubscribeSync := settingsNotifier.SubscribeSync()
 	defer unsubscribeSync()
 
-	syncScheduler := budgetsync.NewScheduler(
+	plaidScheduler := syncscheduler.New(
+		"sync:plaid",
+		syncstore.SyncType_Plaid,
 		orchestrator,
-		func(ctx context.Context) (settingsstore.SyncSettings, error) {
-			return dbStorage.Read().InstanceSettings.GetSync(ctx)
+		func(ctx context.Context) (settingsstore.ProviderSyncSettings, error) {
+			cfg, err := dbStorage.Read().InstanceSettings.GetSync(ctx)
+			if err != nil {
+				return settingsstore.ProviderSyncSettings{}, err
+			}
+			return cfg.Plaid, nil
 		},
 		syncChanges,
 		logger,
@@ -65,7 +73,7 @@ func main() {
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		syncScheduler.Run(ctx)
+		plaidScheduler.Run(ctx)
 	})
 
 	connectSrv := api.ConnectServer{
