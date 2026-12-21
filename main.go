@@ -56,6 +56,7 @@ func main() {
 
 	plaidScheduler := budgetsync.NewPlaidScheduler(
 		orchestrator,
+		dbStorage.Read().Sync,
 		func(ctx context.Context) (settingsstore.SyncSettings, error) {
 			return dbStorage.Read().InstanceSettings.GetSync(ctx)
 		},

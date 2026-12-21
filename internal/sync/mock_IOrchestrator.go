@@ -7,7 +7,6 @@ package sync
 import (
 	"context"
 
-	"github.com/carson-networks/budget-server/internal/storage/sync"
 	"github.com/gofrs/uuid/v5"
 	mock "github.com/stretchr/testify/mock"
 )
@@ -101,63 +100,6 @@ func (_c *MockIOrchestrator_Sync_Call) Return(err error) *MockIOrchestrator_Sync
 }
 
 func (_c *MockIOrchestrator_Sync_Call) RunAndReturn(run func(ctx context.Context, accountIDs []uuid.UUID) error) *MockIOrchestrator_Sync_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// SyncProvider provides a mock function for the type MockIOrchestrator
-func (_mock *MockIOrchestrator) SyncProvider(ctx context.Context, syncType sync.SyncType) error {
-	ret := _mock.Called(ctx, syncType)
-
-	if len(ret) == 0 {
-		panic("no return value specified for SyncProvider")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, sync.SyncType) error); ok {
-		r0 = returnFunc(ctx, syncType)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockIOrchestrator_SyncProvider_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SyncProvider'
-type MockIOrchestrator_SyncProvider_Call struct {
-	*mock.Call
-}
-
-// SyncProvider is a helper method to define mock.On call
-//   - ctx context.Context
-//   - syncType sync.SyncType
-func (_e *MockIOrchestrator_Expecter) SyncProvider(ctx any, syncType any) *MockIOrchestrator_SyncProvider_Call {
-	return &MockIOrchestrator_SyncProvider_Call{Call: _e.mock.On("SyncProvider", ctx, syncType)}
-}
-
-func (_c *MockIOrchestrator_SyncProvider_Call) Run(run func(ctx context.Context, syncType sync.SyncType)) *MockIOrchestrator_SyncProvider_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 sync.SyncType
-		if args[1] != nil {
-			arg1 = args[1].(sync.SyncType)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockIOrchestrator_SyncProvider_Call) Return(err error) *MockIOrchestrator_SyncProvider_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockIOrchestrator_SyncProvider_Call) RunAndReturn(run func(ctx context.Context, syncType sync.SyncType) error) *MockIOrchestrator_SyncProvider_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -17,7 +17,6 @@ var ErrSyncInProgress = errors.New("sync already in progress")
 
 type IOrchestrator interface {
 	Sync(ctx context.Context, accountIDs []uuid.UUID) error
-	SyncProvider(ctx context.Context, syncType syncstore.SyncType) error
 }
 
 type IStorage interface {
@@ -72,42 +71,6 @@ func (o *Orchestrator) tryLockProviders(types []syncstore.SyncType) (func(), boo
 			o.mu.Unlock()
 		})
 	}, true
-}
-
-func (o *Orchestrator) SyncProvider(ctx context.Context, syncType syncstore.SyncType) error {
-	unlock, ok := o.tryLockProviders([]syncstore.SyncType{syncType})
-	if !ok {
-		return ErrSyncInProgress
-	}
-	defer unlock()
-
-	reader := o.storage.Read()
-	syncs, err := reader.Sync.ListByType(ctx, syncType)
-	if err != nil {
-		return fmt.Errorf("reading sync records for type %d: %w", syncType, err)
-	}
-	if len(syncs) == 0 {
-		return nil
-	}
-
-	provider, ok := o.registry.Get(syncType)
-	if !ok || provider == nil {
-		return nil
-	}
-
-	ids := make([]uuid.UUID, len(syncs))
-	for i, s := range syncs {
-		ids[i] = s.AccountID
-	}
-
-	syncResult, providerErr := provider.Sync(ctx, reader, ids)
-	if err := o.commitResult(ctx, syncType, syncResult); err != nil {
-		return err
-	}
-	if providerErr != nil {
-		return fmt.Errorf("provider sync (type %d): %w", syncType, providerErr)
-	}
-	return nil
 }
 
 func (o *Orchestrator) Sync(ctx context.Context, accountIDs []uuid.UUID) error {
