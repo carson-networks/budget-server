@@ -48,9 +48,11 @@ func TestNewScheduler_RunsSyncWithNilAccountIDsAndSettingsSchedule(t *testing.T)
 			syncer,
 			func(_ context.Context) (settingsstore.SyncSettings, error) {
 				return settingsstore.SyncSettings{
-					Enabled:         true,
-					IntervalMinutes: 30,
-					TimeoutMinutes:  7,
+					Plaid: settingsstore.ProviderSyncSettings{
+						Enabled:         true,
+						IntervalMinutes: 30,
+						TimeoutMinutes:  7,
+					},
 				}, nil
 			},
 			nil,
@@ -84,9 +86,11 @@ func TestNewScheduler_ErrSyncInProgressContinuesNextTick(t *testing.T) {
 			syncer,
 			func(_ context.Context) (settingsstore.SyncSettings, error) {
 				return settingsstore.SyncSettings{
-					Enabled:         true,
-					IntervalMinutes: 15,
-					TimeoutMinutes:  5,
+					Plaid: settingsstore.ProviderSyncSettings{
+						Enabled:         true,
+						IntervalMinutes: 15,
+						TimeoutMinutes:  5,
+					},
 				}, nil
 			},
 			nil,
@@ -126,9 +130,11 @@ func TestNewScheduler_PropagatesLoadSettingsError(t *testing.T) {
 					return settingsstore.SyncSettings{}, loadErr
 				}
 				return settingsstore.SyncSettings{
-					Enabled:         true,
-					IntervalMinutes: 20,
-					TimeoutMinutes:  5,
+					Plaid: settingsstore.ProviderSyncSettings{
+						Enabled:         true,
+						IntervalMinutes: 20,
+						TimeoutMinutes:  5,
+					},
 				}, nil
 			},
 			nil,

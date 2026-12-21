@@ -25,8 +25,8 @@ func (s *Service) loadInstanceSettings(ctx context.Context) (*settingspb.Instanc
 
 func toProtoSync(v settingsstore.SyncSettings) *settingspb.SyncSettings {
 	return &settingspb.SyncSettings{
-		Enabled:         v.Enabled,
-		IntervalMinutes: int32(v.IntervalMinutes),
-		TimeoutMinutes:  int32(v.TimeoutMinutes),
+		Enabled:         v.Plaid.Enabled,
+		IntervalMinutes: int32(v.Plaid.IntervalMinutes),
+		TimeoutMinutes:  int32(v.Plaid.TimeoutMinutes),
 	}
 }
