@@ -12,15 +12,6 @@ type ProviderSyncSettings struct {
 	TimeoutMinutes  int  `json:"timeout_minutes"`
 }
 
-// DefaultProviderSyncSettings returns the default schedule used when a provider is omitted or partially set.
-func DefaultProviderSyncSettings() ProviderSyncSettings {
-	return ProviderSyncSettings{
-		Enabled:         false,
-		IntervalMinutes: 360,
-		TimeoutMinutes:  5,
-	}
-}
-
 // Interval returns IntervalMinutes as a time.Duration.
 func (s ProviderSyncSettings) Interval() time.Duration {
 	return time.Duration(s.IntervalMinutes) * time.Minute
@@ -34,11 +25,4 @@ func (s ProviderSyncSettings) Timeout() time.Duration {
 // SyncSettings holds instance-level automatic scheduled sync configuration keyed by provider.
 type SyncSettings struct {
 	Plaid ProviderSyncSettings `json:"plaid"`
-}
-
-// DefaultSyncSettings returns the defaults used when no sync settings row exists or fields are omitted.
-func DefaultSyncSettings() SyncSettings {
-	return SyncSettings{
-		Plaid: DefaultProviderSyncSettings(),
-	}
 }

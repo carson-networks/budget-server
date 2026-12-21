@@ -8,26 +8,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDefaultProviderSyncSettings(t *testing.T) {
-	cfg := DefaultProviderSyncSettings()
-	assert.Equal(t, ProviderSyncSettings{
-		Enabled:         false,
+func TestProviderSyncSettingsDurations(t *testing.T) {
+	cfg := ProviderSyncSettings{
 		IntervalMinutes: 360,
 		TimeoutMinutes:  5,
-	}, cfg)
+	}
 	assert.Equal(t, 360*time.Minute, cfg.Interval())
 	assert.Equal(t, 5*time.Minute, cfg.Timeout())
+
+	var zero ProviderSyncSettings
+	assert.Equal(t, time.Duration(0), zero.Interval())
+	assert.Equal(t, time.Duration(0), zero.Timeout())
 }
 
-func TestDefaultSyncSettings(t *testing.T) {
-	cfg := DefaultSyncSettings()
-	assert.Equal(t, SyncSettings{
-		Plaid: DefaultProviderSyncSettings(),
-	}, cfg)
-}
-
-func TestDecodeOver_FullJSONOverridesDefaults(t *testing.T) {
-	got, err := decodeOver(instanceNamespaceSync, []byte(`{"plaid":{"enabled":true,"interval_minutes":60,"timeout_minutes":10}}`), DefaultSyncSettings())
+func TestDecode_FullJSON(t *testing.T) {
+	got, err := decode[SyncSettings](instanceNamespaceSync, []byte(`{"plaid":{"enabled":true,"interval_minutes":60,"timeout_minutes":10}}`))
 	require.NoError(t, err)
 	assert.Equal(t, SyncSettings{
 		Plaid: ProviderSyncSettings{
@@ -38,41 +33,37 @@ func TestDecodeOver_FullJSONOverridesDefaults(t *testing.T) {
 	}, got)
 }
 
-func TestDecodeOver_MissingAndPartialPlaidKeepDefaults(t *testing.T) {
+func TestDecode_MissingAndPartialPlaidStayZero(t *testing.T) {
 	tests := []struct {
 		name string
 		raw  string
 		want SyncSettings
 	}{
 		{
-			name: "empty object keeps defaults",
+			name: "empty object stays empty",
 			raw:  `{}`,
-			want: DefaultSyncSettings(),
+			want: SyncSettings{},
 		},
 		{
-			name: "null plaid keeps defaults",
+			name: "null plaid stays empty",
 			raw:  `{"plaid":null}`,
-			want: DefaultSyncSettings(),
+			want: SyncSettings{},
 		},
 		{
-			name: "partial plaid keeps remaining defaults",
+			name: "partial plaid leaves omitted fields zero",
 			raw:  `{"plaid":{"enabled":true}}`,
 			want: SyncSettings{
 				Plaid: ProviderSyncSettings{
-					Enabled:         true,
-					IntervalMinutes: 360,
-					TimeoutMinutes:  5,
+					Enabled: true,
 				},
 			},
 		},
 		{
-			name: "partial plaid overrides interval and keeps other defaults",
+			name: "partial plaid overrides interval and leaves other fields zero",
 			raw:  `{"plaid":{"interval_minutes":120}}`,
 			want: SyncSettings{
 				Plaid: ProviderSyncSettings{
-					Enabled:         false,
 					IntervalMinutes: 120,
-					TimeoutMinutes:  5,
 				},
 			},
 		},
@@ -80,26 +71,24 @@ func TestDecodeOver_MissingAndPartialPlaidKeepDefaults(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := decodeOver(instanceNamespaceSync, []byte(tt.raw), DefaultSyncSettings())
+			got, err := decode[SyncSettings](instanceNamespaceSync, []byte(tt.raw))
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
 	}
 }
 
-func TestDecodeOver_UnknownAndLegacyTopLevelFieldsIgnored(t *testing.T) {
-	got, err := decodeOver(instanceNamespaceSync, []byte(`{"enabled":true,"interval_minutes":120,"timeout_minutes":15,"unknown_field":"ignored","plaid":{"enabled":true,"unknown_nested":123}}`), DefaultSyncSettings())
+func TestDecode_UnknownAndLegacyTopLevelFieldsIgnored(t *testing.T) {
+	got, err := decode[SyncSettings](instanceNamespaceSync, []byte(`{"enabled":true,"interval_minutes":120,"timeout_minutes":15,"unknown_field":"ignored","plaid":{"enabled":true,"unknown_nested":123}}`))
 	require.NoError(t, err)
 	assert.Equal(t, SyncSettings{
 		Plaid: ProviderSyncSettings{
-			Enabled:         true,
-			IntervalMinutes: 360,
-			TimeoutMinutes:  5,
+			Enabled: true,
 		},
 	}, got)
 }
 
-func TestDecodeOver_MalformedJSONReturnsError(t *testing.T) {
-	_, err := decodeOver(instanceNamespaceSync, []byte(`{not-json`), DefaultSyncSettings())
+func TestDecode_MalformedJSONReturnsError(t *testing.T) {
+	_, err := decode[SyncSettings](instanceNamespaceSync, []byte(`{not-json`))
 	require.Error(t, err)
 }

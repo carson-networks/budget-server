@@ -27,13 +27,21 @@ type UpdateSyncSettings struct {
 }
 
 func validateProviderSyncSettings(cfg settingsstore.ProviderSyncSettings) error {
-	if cfg.IntervalMinutes < minSyncIntervalMinutes {
+	if cfg.Enabled {
+		if cfg.IntervalMinutes == 0 {
+			return fmt.Errorf("%w: interval_minutes is required when enabled", ErrInvalidSyncSettings)
+		}
+		if cfg.TimeoutMinutes == 0 {
+			return fmt.Errorf("%w: timeout_minutes is required when enabled", ErrInvalidSyncSettings)
+		}
+	}
+	if cfg.IntervalMinutes != 0 && cfg.IntervalMinutes < minSyncIntervalMinutes {
 		return fmt.Errorf("%w: interval_minutes must be at least %d", ErrInvalidSyncSettings, minSyncIntervalMinutes)
 	}
-	if cfg.TimeoutMinutes < minSyncTimeoutMinutes || cfg.TimeoutMinutes > maxSyncTimeoutMinutes {
+	if cfg.TimeoutMinutes != 0 && (cfg.TimeoutMinutes < minSyncTimeoutMinutes || cfg.TimeoutMinutes > maxSyncTimeoutMinutes) {
 		return fmt.Errorf("%w: timeout_minutes must be between %d and %d", ErrInvalidSyncSettings, minSyncTimeoutMinutes, maxSyncTimeoutMinutes)
 	}
-	if cfg.TimeoutMinutes >= cfg.IntervalMinutes {
+	if cfg.IntervalMinutes > 0 && cfg.TimeoutMinutes > 0 && cfg.TimeoutMinutes >= cfg.IntervalMinutes {
 		return fmt.Errorf("%w: timeout_minutes must be less than interval_minutes", ErrInvalidSyncSettings)
 	}
 	return nil
