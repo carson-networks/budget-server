@@ -15,7 +15,7 @@ jobs:
       pull-requests: read # list merged PRs for the changelog
 
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Create release
         id: releaser
