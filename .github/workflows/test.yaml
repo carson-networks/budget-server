@@ -13,10 +13,10 @@ jobs:
 
     steps:
       - name: Check out the repo
-        uses: actions/checkout@v6.0.2
+        uses: actions/checkout@v6.1.0
 
       - name: Set up tools
-        uses: jdx/mise-action@v5.2.7
+        uses: jdx/mise-action@v5.7.0
         with:
           cache: true
 
