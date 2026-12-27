@@ -173,6 +173,74 @@ func (_c *MockICategoryWriter_GetByID_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
+// List provides a mock function for the type MockICategoryWriter
+func (_mock *MockICategoryWriter) List(ctx context.Context, filter *category.CategoryFilter) (*category.CategoryListResult, error) {
+	ret := _mock.Called(ctx, filter)
+
+	if len(ret) == 0 {
+		panic("no return value specified for List")
+	}
+
+	var r0 *category.CategoryListResult
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *category.CategoryFilter) (*category.CategoryListResult, error)); ok {
+		return returnFunc(ctx, filter)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *category.CategoryFilter) *category.CategoryListResult); ok {
+		r0 = returnFunc(ctx, filter)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*category.CategoryListResult)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *category.CategoryFilter) error); ok {
+		r1 = returnFunc(ctx, filter)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockICategoryWriter_List_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'List'
+type MockICategoryWriter_List_Call struct {
+	*mock.Call
+}
+
+// List is a helper method to define mock.On call
+//   - ctx context.Context
+//   - filter *category.CategoryFilter
+func (_e *MockICategoryWriter_Expecter) List(ctx any, filter any) *MockICategoryWriter_List_Call {
+	return &MockICategoryWriter_List_Call{Call: _e.mock.On("List", ctx, filter)}
+}
+
+func (_c *MockICategoryWriter_List_Call) Run(run func(ctx context.Context, filter *category.CategoryFilter)) *MockICategoryWriter_List_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *category.CategoryFilter
+		if args[1] != nil {
+			arg1 = args[1].(*category.CategoryFilter)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockICategoryWriter_List_Call) Return(categoryListResult *category.CategoryListResult, err error) *MockICategoryWriter_List_Call {
+	_c.Call.Return(categoryListResult, err)
+	return _c
+}
+
+func (_c *MockICategoryWriter_List_Call) RunAndReturn(run func(ctx context.Context, filter *category.CategoryFilter) (*category.CategoryListResult, error)) *MockICategoryWriter_List_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Update provides a mock function for the type MockICategoryWriter
 func (_mock *MockICategoryWriter) Update(ctx context.Context, id uuid.UUID, update *category.CategoryUpdate) error {
 	ret := _mock.Called(ctx, id, update)
