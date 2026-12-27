@@ -62,6 +62,11 @@ func TestUpdateCategory_Perform_Success_WithNewParent(t *testing.T) {
 		GetByID(mock.Anything, catID).
 		Return(existing, nil)
 	mockCat.EXPECT().
+		List(mock.Anything, mock.MatchedBy(func(f *category.CategoryFilter) bool {
+			return f != nil && f.Limit == 1 && f.ParentID != nil && *f.ParentID == catID
+		})).
+		Return(&category.CategoryListResult{}, nil)
+	mockCat.EXPECT().
 		GetByID(mock.Anything, parentID).
 		Return(parent, nil)
 	mockCat.EXPECT().
@@ -116,6 +121,11 @@ func TestUpdateCategory_Perform_ParentNotFound(t *testing.T) {
 		GetByID(mock.Anything, catID).
 		Return(existing, nil)
 	mockCat.EXPECT().
+		List(mock.Anything, mock.MatchedBy(func(f *category.CategoryFilter) bool {
+			return f != nil && f.Limit == 1 && f.ParentID != nil && *f.ParentID == catID
+		})).
+		Return(&category.CategoryListResult{}, nil)
+	mockCat.EXPECT().
 		GetByID(mock.Anything, parentID).
 		Return(nil, sql.ErrNoRows)
 
@@ -148,6 +158,11 @@ func TestUpdateCategory_Perform_ParentNotAGroup(t *testing.T) {
 	mockCat.EXPECT().
 		GetByID(mock.Anything, catID).
 		Return(existing, nil)
+	mockCat.EXPECT().
+		List(mock.Anything, mock.MatchedBy(func(f *category.CategoryFilter) bool {
+			return f != nil && f.Limit == 1 && f.ParentID != nil && *f.ParentID == catID
+		})).
+		Return(&category.CategoryListResult{}, nil)
 	mockCat.EXPECT().
 		GetByID(mock.Anything, parentID).
 		Return(parent, nil)
@@ -191,5 +206,71 @@ func TestUpdateCategory_Perform_UpdateError(t *testing.T) {
 
 	err := action.Perform(context.Background(), wt)
 	assert.ErrorIs(t, err, updateErr)
+	mockCat.AssertExpectations(t)
+}
+
+func TestUpdateCategory_Perform_RejectsParentWhenCategoryHasChildren(t *testing.T) {
+	catID := uuid.Must(uuid.NewV4())
+	parentID := uuid.Must(uuid.NewV4())
+	childID := uuid.Must(uuid.NewV4())
+	existing := &category.Category{
+		ID: catID, Name: "Food", IsParent: true, ParentCategoryID: nil,
+		IsDisabled: false, CategoryType: category.CatergoryType_Expense,
+	}
+
+	mockCat := &storage.MockICategoryWriter{}
+	mockCat.EXPECT().
+		GetByID(mock.Anything, catID).
+		Return(existing, nil)
+	mockCat.EXPECT().
+		List(mock.Anything, mock.MatchedBy(func(f *category.CategoryFilter) bool {
+			return f != nil && f.Limit == 1 && f.ParentID != nil && *f.ParentID == catID
+		})).
+		Return(&category.CategoryListResult{
+			Categories: []*category.Category{{ID: childID, Name: "Groceries", ParentCategoryID: &catID}},
+		}, nil)
+
+	wt := storage.NewWriterForTest()
+	wt.Category = mockCat
+	action := &UpdateCategory{
+		ID:               catID,
+		ParentCategoryID: &parentID,
+	}
+
+	err := action.Perform(context.Background(), wt)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrCategoryWithChildrenCannotHaveParent)
+	mockCat.AssertExpectations(t)
+}
+
+func TestUpdateCategory_Perform_AllowsUnchangedParentWhenCategoryHasChildren(t *testing.T) {
+	catID := uuid.Must(uuid.NewV4())
+	parentID := uuid.Must(uuid.NewV4())
+	newName := "Food & Dining"
+	existing := &category.Category{
+		ID: catID, Name: "Food", IsParent: true, ParentCategoryID: &parentID,
+		IsDisabled: false, CategoryType: category.CatergoryType_Expense,
+	}
+
+	mockCat := &storage.MockICategoryWriter{}
+	mockCat.EXPECT().
+		GetByID(mock.Anything, catID).
+		Return(existing, nil)
+	mockCat.EXPECT().
+		Update(mock.Anything, catID, mock.MatchedBy(func(u *category.CategoryUpdate) bool {
+			return u != nil && u.Name != nil && *u.Name == newName
+		})).
+		Return(nil)
+
+	wt := storage.NewWriterForTest()
+	wt.Category = mockCat
+	action := &UpdateCategory{
+		ID:               catID,
+		Name:             &newName,
+		ParentCategoryID: &parentID,
+	}
+
+	err := action.Perform(context.Background(), wt)
+	require.NoError(t, err)
 	mockCat.AssertExpectations(t)
 }

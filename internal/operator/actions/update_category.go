@@ -11,8 +11,9 @@ import (
 )
 
 var (
-	ErrCategoryNotFound                   = errors.New("category not found")
-	ErrSpecifiedCategoryParentIsNotParent = errors.New("specified category parent is not a parent category")
+	ErrCategoryNotFound                     = errors.New("category not found")
+	ErrSpecifiedCategoryParentIsNotParent   = errors.New("specified category parent is not a parent category")
+	ErrCategoryWithChildrenCannotHaveParent = errors.New("category with children cannot have a parent")
 )
 
 type UpdateCategory struct {
@@ -36,7 +37,20 @@ func (u *UpdateCategory) Perform(ctx context.Context, writer *storage.Writer) er
 		return ErrCategoryNotFound
 	}
 
-	if u.ParentCategoryID != nil {
+	changingParent := u.ParentCategoryID != nil &&
+		(existing.ParentCategoryID == nil || *existing.ParentCategoryID != *u.ParentCategoryID)
+	if changingParent {
+		children, err := writer.Category.List(ctx, &category.CategoryFilter{
+			Limit:    1,
+			ParentID: &u.ID,
+		})
+		if err != nil {
+			return err
+		}
+		if children != nil && len(children.Categories) > 0 {
+			return ErrCategoryWithChildrenCannotHaveParent
+		}
+
 		parent, err := writer.Category.GetByID(ctx, *u.ParentCategoryID)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {

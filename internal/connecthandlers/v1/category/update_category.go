@@ -50,6 +50,8 @@ func (s *Service) UpdateCategory(ctx context.Context, req *category.UpdateCatego
 			return nil, connect.NewError(connect.CodeNotFound, err.Error()).WithCause(err)
 		case errors.Is(err, actions.ErrSpecifiedCategoryParentIsNotParent):
 			return nil, connect.NewError(connect.CodeInvalidArgument, err.Error()).WithCause(err)
+		case errors.Is(err, actions.ErrCategoryWithChildrenCannotHaveParent):
+			return nil, connect.NewError(connect.CodeInvalidArgument, err.Error()).WithCause(err)
 		default:
 			return nil, connect.NewError(connect.CodeInternal, err.Error()).WithCause(err)
 		}
