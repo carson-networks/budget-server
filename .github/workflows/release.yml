@@ -15,11 +15,11 @@ jobs:
       pull-requests: read # list merged PRs for the changelog
 
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v6.1.0
 
       - name: Create release
         id: releaser
-        uses: carson-networks/releaser@v1.0.7
+        uses: carson-networks/releaser@v1.0.9
         with:
           github_token: ${{ secrets.RELEASE_PAT }}
           default_bump: minor
